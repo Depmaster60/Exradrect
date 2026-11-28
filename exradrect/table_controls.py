@@ -6,21 +6,41 @@ from .archives import atomic_write
 
 
 def managed_table(parent, columns, translate, sort, *, selectmode='extended', fixed=(), horizontal=True):
-    table = ttk.Treeview(parent, columns=[key for key, _, _ in columns],
+    frame = ttk.Frame(parent)
+    frame.pack(fill='both', expand=True)
+    frame.columnconfigure(0, weight=1)
+    frame.rowconfigure(0, weight=1)
+    table = ttk.Treeview(frame, columns=[key for key, _, _ in columns],
                          show='headings', selectmode=selectmode, height=4)
     for key, label, width in columns:
-        table.heading(key, text=translate(label), anchor='center' if key == 'check' else 'w',
+        table.heading(key, text=translate(label), anchor='center' if key in ('check','action','menu') else 'w',
                       command=lambda column=key: sort(column))
         table.column(key, width=width, minwidth=width if key in fixed else 64,
-                     stretch=key not in fixed, anchor='center' if key == 'check' else 'w')
-    vertical = ttk.Scrollbar(parent, orient='vertical', command=table.yview)
-    table.configure(yscrollcommand=vertical.set)
-    vertical.pack(side='right', fill='y')
+                     stretch=key not in fixed, anchor='center' if key in ('check','action','menu') else 'w')
+    table.grid(row=0, column=0, sticky='nsew')
+
+    def scrollbar(axis, row, column, sticky):
+        scroll = ttk.Scrollbar(frame, orient=axis, command=table.xview if axis=='horizontal' else table.yview)
+        scroll.grid(row=row, column=column, sticky=sticky)
+        position = None
+
+        def update(first, last):
+            nonlocal position
+            if position == (first, last):
+                return
+            position = first, last
+            scroll.set(first, last)
+            if float(first) <= 0 and float(last) >= 1:
+                scroll.grid_remove()
+            else:
+                scroll.grid()
+            table.event_generate('<<TableViewport>>', when='tail')
+
+        return update
+
+    table.configure(yscrollcommand=scrollbar('vertical',0,1,'ns'))
     if horizontal:
-        scrollbar = ttk.Scrollbar(parent, orient='horizontal', command=table.xview)
-        table.configure(xscrollcommand=scrollbar.set)
-        scrollbar.pack(side='bottom', fill='x')
-    table.pack(fill='both', expand=True)
+        table.configure(xscrollcommand=scrollbar('horizontal',1,0,'ew'))
     return table
 
 
@@ -43,6 +63,7 @@ class TableColumns:
 
     def apply(self):
         self.table.configure(displaycolumns=[key for key,value in self.values.items() if value.get()])
+        self.table.event_generate('<<TableViewport>>',when='tail')
 
     def save(self):
         hidden=[key for key,value in self.values.items() if not value.get()]
@@ -51,4 +72,5 @@ class TableColumns:
 
     def button(self,parent):
         tr=getattr(parent._root(),'extrad_translate',str)
-        return ttk.Menubutton(parent,text=tr('Столбцы'),menu=self.menu)
+        from .ui_components import tool_menu
+        return tool_menu(parent,tr('Вид'),'sliders-horizontal',self.menu)

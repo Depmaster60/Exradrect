@@ -25,6 +25,7 @@ def main():
     licenses = bundle / 'licenses'
     licenses.mkdir(exist_ok=True)
     shutil.copyfile(ROOT / 'LICENSE', licenses / 'Extrad.txt')
+    shutil.copyfile(ROOT / 'exradrect' / 'assets' / 'LUCIDE-LICENSE.txt', licenses / 'Lucide.txt')
     shutil.copyfile(Path(sys.base_prefix) / 'LICENSE.txt', licenses / 'Python.txt')
     for folder in ('tcl8.6','tk8.6'):
         license_file = Path(sys.base_prefix) / 'tcl' / folder / 'license.terms'

@@ -21,6 +21,10 @@ jobs:
           architecture: x64
       - run: python tools/build.py
       - run: python -m unittest discover -v
+      - run: python -m tests.ui_workspace_smoke
+      - run: python -m tests.ui_workspace_layout_smoke
+      - run: python -m tests.ui_appearance_smoke
+      - run: python -m tests.ui_proxy_library_smoke
       - run: python -m tests.ui_proxy_quick_smoke
       - name: Browser profile isolation and proxy failure
         run: python -m tests.browser_checks --profiles 2

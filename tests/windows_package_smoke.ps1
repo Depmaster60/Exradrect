@@ -6,6 +6,7 @@ $proc = $null
 try {
     Expand-Archive -LiteralPath "$PSScriptRoot/../dist/Extrad-Windows-x64.zip" -DestinationPath $work
     $exe = Join-Path $work 'Extrad/Extrad.exe'
+    if (!(Test-Path -LiteralPath (Join-Path $work 'Extrad/licenses/Lucide.txt'))) { throw "Missing icon license" }
     $data = Join-Path $work 'test data'
     $proc = Start-Process -FilePath $exe -ArgumentList @('--data', ('"' + $data + '"')) -WindowStyle Hidden -PassThru
     $deadline = [datetime]::UtcNow.AddSeconds(40)

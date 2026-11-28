@@ -8,6 +8,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, simpledialog
 from .team_client import TeamClient
 from .team_store import TeamError
+from .ui_components import center_dialog, dialog_heading
 
 
 class TeamWindow:
@@ -16,12 +17,14 @@ class TeamWindow:
         self.window = tk.Toplevel(app.root)
         self.window.title('Extrad — командные конфигурации (предварительная версия)')
         self.window.geometry('900x680')
+        self.window.transient(app.root)
+        center_dialog(self.window,app.root)
         self.window.configure(bg=palette(self.window).surface)
         form = ttk.Frame(self.window, padding=20)
         form.pack(fill='both', expand=True)
-        ttk.Label(form, text='Командные конфигурации', font=('Segoe UI', 22, 'bold')).pack(anchor='w')
-        ttk.Label(form, text='Локальный тестовый сервер. Передаются только настройки, без cookies и сессий.',
-                  wraplength=820).pack(anchor='w', pady=(8,16))
+        tr=getattr(app,'tr',str)
+        dialog_heading(form,tr('Командные конфигурации'),'users-round',
+                       tr('Локальный тестовый сервер. Передаются только настройки, без cookies и сессий.'))
         self.endpoint = tk.StringVar(value='http://127.0.0.1:18744')
         ttk.Entry(form, textvariable=self.endpoint).pack(fill='x')
         ttk.Button(form, text='Подключить файл доступа…', command=self.connect).pack(anchor='w', pady=10)

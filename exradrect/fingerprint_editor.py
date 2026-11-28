@@ -5,6 +5,7 @@ import tkinter as tk
 from tkinter import ttk
 from .appearance import palette
 from .entry_edit import install_entry_editing
+from .ui_components import center_dialog, dialog_heading
 from .fingerprint_controls import Segments,switch,styles
 from .fingerprint_model import random_environment,user_agent
 from .fingerprint_summary import summary_rows
@@ -20,7 +21,9 @@ def open_editor(app):
     version=file_version(app.life.browser) if app.life.browser else 'unknown';caps=capabilities(app.life.browser)
     w=tk.Toplevel(app.root);w.title('Изменить отпечаток · '+cfg['name']);w.configure(bg=p.surface)
     width=min(980,w.winfo_screenwidth()-50);height=min(900,w.winfo_screenheight()-100)
-    w.geometry(f'{width}x{height}+30+25');w.minsize(min(800,width),min(620,height));styles(w)
+    w.geometry(f'{width}x{height}');w.minsize(min(800,width),min(620,height));styles(w)
+    w.transient(app.root)
+    center_dialog(w,app.root)
     controls={};w.controls=controls
     def var(key,value,boolean=False):
         item=(tk.BooleanVar if boolean else tk.StringVar)(w,value=value);controls[key]=item;return item
@@ -44,9 +47,8 @@ def open_editor(app):
     acceleration=var('acceleration','off' if env.get('hardware_acceleration') is False else 'default')
     fields={};meta={};status=var('status','Изменения применятся после сохранения и нового запуска профиля.')
     ua=var('ua','');bulk=[True]
-    header=tk.Frame(w,bg=p.surface,padx=24,pady=16);header.pack(fill='x')
-    tk.Label(header,text='Изменить отпечаток',font=('Segoe UI',17,'bold'),bg=p.surface,fg=p.ink).pack(side='left')
-    tk.Button(header,text='×',command=w.destroy,bg=p.surface,fg=p.muted,bd=0,font=('Segoe UI',22),cursor='hand2').pack(side='right')
+    header=ttk.Frame(w,padding=(22,15,22,0));header.pack(fill='x')
+    dialog_heading(header,app.tr('Изменить отпечаток'),'sliders-horizontal',cfg['name'])
     tk.Frame(w,bg=p.line,height=1).pack(fill='x')
     footer=tk.Frame(w,bg=p.surface,padx=24,pady=12);footer.pack(side='bottom',fill='x')
     tk.Frame(w,bg=p.line,height=1).pack(side='bottom',fill='x')

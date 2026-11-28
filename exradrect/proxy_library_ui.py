@@ -14,6 +14,7 @@ from .model import proxy_uri
 from .proxy_check import ProxyInput, ip_version, parse_proxy
 from .entry_edit import install_entry_editing, paste_entry
 from .table_controls import TableColumns, managed_table
+from .ui_components import SearchBox, center_dialog, dialog_heading, icon, tool_button, tool_menu
 
 
 class ProxyLibraryView(ttk.Frame):
@@ -28,42 +29,45 @@ class ProxyLibraryView(ttk.Frame):
         self.busy=False;self.pending=set();self.results=queue.Queue();self.remaining=0
         self.unsaved = 0
         self.profile_results = {}
-        top=ttk.Frame(self);top.pack(fill='x',pady=(0,10))
-        ttk.Label(top,text=app.tr('Поиск')).pack(side='left',padx=(0,8))
-        self.search = ttk.Entry(top,textvariable=self.query,width=28)
-        self.search.pack(side='left',fill='x',expand=True)
-        install_entry_editing(self.search)
+        top = ttk.Frame(self, padding=(0,13,0,12))
+        top.pack(fill='x')
+        search_box = SearchBox(top,self.query,app.tr('Найти прокси…'))
+        search_box.pack(side='left',padx=(0,8))
+        self.search = search_box.entry
         filters = ('Все','Импортированные','Из профилей','Рабочие','С ошибкой','Не проверен','Проверяется…',
                    'Выходной IPv4','Выходной IPv6')
-        filter_box = ttk.Combobox(top, values=[app.tr(label) for label in filters], state='readonly', width=19)
-        filter_box.current(0)
-        filter_box.pack(side='left',padx=8)
-        def change_filter(_):
-            self.filter.set(filters[filter_box.current()])
-            self.refresh()
-        filter_box.bind('<<ComboboxSelected>>', change_filter)
-        tools = ttk.Frame(self)
-        tools.pack(fill='x', pady=(0,10))
-        self.check_button = ttk.Button(tools, text=app.tr('Проверить прокси'),
-                                       command=lambda:app.guard(self.check))
+        self.filter_menu = tk.Menu(top, tearoff=False)
+        for label in filters:
+            self.filter_menu.add_radiobutton(label=app.tr(label),variable=self.filter,value=label)
+        self.filter_button = tool_menu(top,app.tr('Фильтры'),'list-filter',self.filter_menu)
+        self.filter_button.pack(side='left')
+        ttk.Label(top,textvariable=app.counter,style='Muted.TLabel').pack(side='left',padx=10)
+        footer = ttk.Frame(self)
+        footer.pack(side='bottom',fill='x',pady=(6,0))
+        self.diagnostics = tool_button(footer,app.tr('Диагностика'),'info',lambda:app.guard(app.probe_route))
+        self.diagnostics.pack(side='right')
+        ttk.Label(footer,text=app.tr('Внешний IP проверяется через выбранный прокси с помощью ipify.'),
+                  style='Muted.TLabel',wraplength=400).pack(side='left')
+        tools = self.tools = ttk.Frame(self, style='Dock.TFrame', padding=(8,6))
+        ttk.Label(tools,textvariable=self.info,background=palette(self).inset).pack(side='left',padx=(4,8))
+        self.check_button = tool_button(tools,app.tr('Проверить прокси'),'play',lambda:app.guard(self.check),style='Dock.TButton')
         self.check_button.pack(side='left')
-        self.assign_button = ttk.Button(tools, text=app.tr('Назначить профилю'),
-                                        command=lambda:app.guard(self.assign))
-        self.assign_button.pack(side='left',padx=7)
-        self.edit_button = ttk.Button(tools, text=app.tr('Изменить'), command=lambda:app.guard(self.edit))
+        self.assign_button = tool_button(tools,app.tr('Назначить профилю'),'user-round',lambda:app.guard(self.assign),style='Dock.TButton')
+        self.assign_button.pack(side='left',padx=4)
+        self.edit_button = tool_button(tools,app.tr('Изменить'),'pencil',lambda:app.guard(self.edit),only_icon=True,style='Dock.TButton')
         self.edit_button.pack(side='left')
         extras = tk.Menu(tools, tearoff=False)
         self.extras = extras
         for label, action in [('Результат проверки',self.details),('Экспорт',self.export),
                               ('Удалить',self.remove),('Отменить удаление',self.restore)]:
             extras.add_command(label=app.tr(label),command=lambda fn=action:app.guard(fn))
-        ttk.Menubutton(tools, text=app.tr('Ещё  ▾'), menu=extras).pack(side='left',padx=7)
-        ttk.Label(tools,textvariable=self.info,foreground=palette(self).muted).pack(side='left',padx=4)
-        footer=ttk.Frame(self);footer.pack(side='bottom',fill='x',pady=6)
-        ttk.Button(footer,text=self.app.tr('Диагностика'),command=lambda:app.guard(app.probe_route)).pack(side='right')
-        ttk.Label(footer,text=self.app.tr('Внешний IP проверяется через выбранный прокси с помощью ipify.'),
-            foreground=palette(self).muted).pack(side='left')
-        area=ttk.Frame(self);area.pack(fill='both',expand=True)
+        tool_menu(tools,app.tr('Ещё'),'ellipsis',extras).pack(side='left',padx=4)
+        tool_button(tools,app.tr('Снять выделение'),'x',
+                    lambda:self.table.selection_remove(self.table.selection()),
+                    only_icon=True,style='Dock.TButton').pack(side='left')
+        self.undo_button = tool_button(footer,app.tr('Отменить удаление'),'rotate-ccw',lambda:app.guard(self.restore))
+        area = self.table_area = ttk.Frame(self)
+        area.pack(fill='both',expand=True)
         columns=[('check','☐',38),('address','Адрес прокси',205),('type','Протокол',88),
             ('status','Статус',148),('ip','Исходящий IP',126),('place','Местоположение',140),
             ('count','Профилей',80),('checked','Последняя проверка',150),
@@ -72,17 +76,34 @@ class ProxyLibraryView(ttk.Frame):
         self.column_settings=TableColumns(top,self.table,app.store.root/'proxy-columns.json',
             {'address','check','status'},default_hidden=('id','tags','profiles','note'))
         self.column_settings.button(top).pack(side='right')
+        sort_menu = tk.Menu(top,tearoff=False)
+        for key,label,_ in columns[1:]:
+            sort_menu.add_command(label=app.tr(label),command=lambda col=key:self.sort(col))
+        self.sort_button = tool_menu(top,app.tr('Сортировка'),'arrow-down-up',sort_menu)
+        self.sort_button.pack(side='right',padx=6)
         self.table.heading('check',command=self.toggle_all)
         self.table.tag_configure('pending',foreground=palette(self).warning);self.table.tag_configure('ok',foreground=palette(self).success);self.table.tag_configure('bad',foreground=palette(self).danger)
         self.table.tag_configure('unchecked',foreground=palette(self).muted)
-        self.empty=ttk.Label(area,padding=12,anchor='center')
+        self.empty = ttk.Frame(area,padding=14)
+        ttk.Label(self.empty,image=icon(self,'wifi',32)).pack()
+        self.empty_label = ttk.Label(self.empty,anchor='center',style='Section.TLabel')
+        self.empty_label.pack(pady=(8,12))
+        self.empty_action = ttk.Button(self.empty)
+        self.empty_action.pack()
         self.table.bind('<Button-1>',self.checkbox)
         self.table.bind('<<TreeviewSelect>>',lambda _:self.selection())
         self.table.bind('<Double-1>',lambda event:app.guard(self.details) if self.table.identify_row(event.y) else None)
         self.table.bind('<Return>',lambda _:app.guard(self.details))
         self.table.bind('<Button-3>',self.menu)
+        self.table.bind('<Shift-F10>',self.menu)
+        self.table.bind('<KeyPress-Menu>',self.menu)
+        self.context = tk.Menu(self,tearoff=False)
+        for label,action in [('Проверить прокси',self.check),('Назначить профилю',self.assign),
+                             ('Изменить',self.edit),('Результат проверки',self.details),('Удалить',self.remove)]:
+            self.context.add_command(label=app.tr(label),command=lambda fn=action:app.guard(fn))
         self.table.bind('<Control-a>',lambda _:self.toggle_all())
         self.query.trace_add('write',lambda *_:self.refresh())
+        self.filter.trace_add('write',lambda *_:self.refresh())
         self.progress=ttk.Progressbar(self,mode='determinate')
         self.refresh()
 
@@ -169,8 +190,12 @@ class ProxyLibraryView(ttk.Frame):
         self._display = display
         if display:self.empty.place_forget()
         else:
-            self.empty.configure(text=self.app.tr('Нет совпадений' if query or mode!='Все' else 'Добавьте первый прокси или импортируйте список.'))
+            filtered = bool(query or mode!='Все')
+            self.empty_label.configure(text=self.app.tr('Нет совпадений' if filtered else 'Добавьте первый прокси или импортируйте список.'))
+            self.empty_action.configure(text=self.app.tr('Сбросить фильтры' if filtered else 'Импорт прокси'),
+                                        command=self.reset_filters if filtered else lambda:self.app.guard(self.open_import))
             self.empty.place(relx=.5,rely=.5,anchor='center')
+        self.filter_button.configure(text=self.app.tr(mode if mode!='Все' else 'Фильтры'))
         self._order_rows()
         self.selection()
         if self.app.page == 'proxies':
@@ -178,6 +203,15 @@ class ProxyLibraryView(ttk.Frame):
 
     def selection(self):
         ids=set(self.table.selection())
+        if ids:
+            self.tools.pack(side='bottom',pady=(7,2),before=self.table_area)
+        else:
+            self.tools.pack_forget()
+        if self.undo:
+            self.undo_button.pack(side='right',padx=6)
+        else:
+            self.undo_button.pack_forget()
+        self.diagnostics.state(['disabled' if len(ids)>1 else '!disabled'])
         for uid in self._checked_ids ^ ids:
             if uid in self.rows:
                 self.table.set(uid,'check','☑' if uid in ids else '☐')
@@ -192,6 +226,10 @@ class ProxyLibraryView(ttk.Frame):
         self.extras.entryconfigure(2,state='normal' if can_remove else 'disabled')
         self.extras.entryconfigure(3,state='normal' if self.undo else 'disabled')
         self.info.set(self.app.tr('Выбрано: {count}').format(count=len(ids)) if ids else '')
+
+    def reset_filters(self):
+        self.query.set('')
+        self.filter.set('Все')
 
     def checkbox(self,event):
         uid=self.table.identify_row(event.y)
@@ -209,6 +247,7 @@ class ProxyLibraryView(ttk.Frame):
     def sort(self,column):
         self.sort_reverse = not self.sort_reverse if self.sort_column == column else False
         self.sort_column = column
+        self.sort_button.configure(text=self.app.tr('Сортировка')+(' ↓' if self.sort_reverse else ' ↑'))
         self._order_rows()
 
     def _order_rows(self):
@@ -290,10 +329,11 @@ class ProxyLibraryView(ttk.Frame):
         w = tk.Toplevel(self)
         w.title(tr('Добавить прокси'))
         w.transient(self.app.root)
-        w.minsize(520, 420)
+        w.minsize(480,340)
+        center_dialog(w,self.app.root)
         body = ttk.Frame(w, padding=24)
         body.pack(fill='both', expand=True)
-        ttk.Label(body, text=tr('Добавить прокси'), style='PageTitle.TLabel').pack(anchor='w', pady=(0,14))
+        dialog_heading(body,tr('Добавить прокси'),'wifi')
         raw, address, login, password = (tk.StringVar(w) for _ in range(4))
         scheme = tk.StringVar(w, value='http')
         feedback = tk.StringVar(w)
@@ -305,14 +345,19 @@ class ProxyLibraryView(ttk.Frame):
         paste_field.pack(side='left', fill='x', expand=True)
         ttk.Button(paste_row, text=tr('Вставить'),
                    command=lambda:paste_entry(paste_field,fill_from_paste)).pack(side='left', padx=(8,0))
-        ttk.Label(body, text=tr('Протокол')).pack(anchor='w')
-        ttk.Combobox(body, textvariable=scheme, state='readonly',
-                     values=('http','https','socks4','socks5')).pack(fill='x', pady=(4,8))
-        for label, var, mask in [('Адрес (host:port)',address,''),('Логин / User ID',login,''),('Пароль',password,'•')]:
+        grid = ttk.Frame(body)
+        grid.pack(fill='x')
+        grid.columnconfigure(0,weight=1)
+        grid.columnconfigure(1,weight=2)
+        ttk.Label(grid,text=tr('Протокол')).grid(row=0,column=0,sticky='w')
+        ttk.Combobox(grid,textvariable=scheme,state='readonly',width=12,
+                     values=('http','https','socks4','socks5')).grid(row=1,column=0,sticky='ew',padx=(0,10),pady=(3,9))
+        for row,col,label,var,mask in [(0,1,'Адрес (host:port)',address,''),
+                                        (2,0,'Логин / User ID',login,''),(2,1,'Пароль',password,'•')]:
             label_options = {'textvariable': address_label} if var is address else {'text': tr(label)}
-            ttk.Label(body, **label_options).pack(anchor='w')
-            entry = ttk.Entry(body, textvariable=var, show=mask)
-            entry.pack(fill='x',pady=(4,8))
+            ttk.Label(grid,**label_options).grid(row=row,column=col,sticky='w')
+            entry = ttk.Entry(grid,textvariable=var,show=mask)
+            entry.grid(row=row+1,column=col,sticky='ew',padx=(0,10 if col==0 else 0),pady=(3,9))
             install_entry_editing(entry)
 
         def show_address_family(*_):
@@ -346,7 +391,7 @@ class ProxyLibraryView(ttk.Frame):
         paste_field.bind('<Return>', fill_from_paste)
         ttk.Label(body,textvariable=feedback,foreground=palette(self).danger,wraplength=470).pack(anchor='w')
         footer = ttk.Frame(body)
-        footer.pack(fill='x',pady=(14,0))
+        footer.pack(side='bottom',fill='x',pady=(12,0))
         def save():
             if not fill_from_paste():
                 return
@@ -373,8 +418,10 @@ class ProxyLibraryView(ttk.Frame):
         w.transient(self.app.root)
         w.geometry('980x620')
         w.minsize(790,550)
+        center_dialog(w,self.app.root)
         w.configure(bg=palette(self).surface)
         body=ttk.Frame(w,padding=18);body.pack(fill='both',expand=True)
+        dialog_heading(body,tr('Импорт прокси'),'upload')
         upper=ttk.Frame(body);upper.pack(fill='x')
         tk.Label(upper,text=self.app.tr('Один прокси на строку. Для SOCKS4 укажите только User ID.\n\nhost:port\nhost:port:login:password\nsocks5://login:password@host:port\n[2001:db8::1]:1080'),
             bg=palette(self).panel,fg=palette(self).ink,justify='left',padx=15,pady=15,font=('Segoe UI',10)).pack(side='left',fill='y',padx=(0,15))
@@ -389,7 +436,8 @@ class ProxyLibraryView(ttk.Frame):
         ttk.Label(right,text=self.app.tr('Теги через запятую')).pack(anchor='w',pady=(12,3))
         tags_entry=ttk.Entry(right,textvariable=tags);tags_entry.pack(fill='x')
         install_entry_editing(tags_entry)
-        raw=tk.Text(right,height=10,wrap='none',relief='solid',bd=1,font=('Consolas',11),highlightcolor=palette(self).accent,highlightthickness=1)
+        raw=tk.Text(right,height=6,wrap='none',relief='flat',bd=0,padx=7,pady=5,font=('Consolas',11),
+                    bg=palette(self).surface,highlightbackground=palette(self).line,highlightcolor=palette(self).accent,highlightthickness=1)
         raw.pack(fill='both',expand=True,pady=(10,0))
         install_entry_editing(raw)
         w.after_idle(raw.focus_set)
@@ -509,9 +557,10 @@ class ProxyLibraryView(ttk.Frame):
     def assign(self):
         row=self.selected(True)[0];proxy=self.credentials(row);profiles=self.app.store.list()
         if not profiles:raise ValueError('Сначала создайте профиль.')
-        w=tk.Toplevel(self);w.title(self.app.tr('Назначить прокси профилю'));w.geometry('620x360')
+        w=tk.Toplevel(self);w.title(self.app.tr('Назначить прокси профилю'));w.transient(self.app.root)
+        center_dialog(w,self.app.root)
         f=ttk.Frame(w,padding=20);f.pack(fill='both',expand=True)
-        ttk.Label(f,text=proxy_uri(row['endpoint'])).pack(anchor='w',pady=8)
+        dialog_heading(f,w.title(),'user-round',proxy_uri(row['endpoint']))
         combo=ttk.Combobox(f,values=[json.loads(p['config'])['name']+' · '+p['id'][:8] for p in profiles],state='readonly');combo.pack(fill='x');combo.current(0)
         from .proxy_settings import assignment_options
         options=assignment_options(f,self.app.life.browser)
@@ -519,13 +568,17 @@ class ProxyLibraryView(ttk.Frame):
             self.app.service.assign_proxy(profiles[combo.current()]['id'],proxy,**options())
             w.destroy();self.refresh();self.app.message.set(self.app.tr('Прокси назначен. Новое соединение применяется при запуске профиля.'))
         ttk.Button(f,text=self.app.tr('Назначить'),style='Accent.TButton',command=lambda:self.app.guard(save)).pack(anchor='e',pady=12)
+        w.bind('<Escape>',lambda _:w.destroy())
+        return w
 
     def edit(self):
         row=self.selected(True)[0]
         if row['kind']!='Импортирован':return self.app.assign_proxy(row['profiles'][0][0])
-        w=tk.Toplevel(self);w.title(self.app.tr('Изменить прокси'));w.geometry('650x480')
+        w=tk.Toplevel(self);w.title(self.app.tr('Изменить прокси'))
         w.transient(self.app.root)
+        center_dialog(w,self.app.root)
         f=ttk.Frame(w,padding=20);f.pack(fill='both',expand=True)
+        dialog_heading(f,w.title(),'wifi')
         tags=tk.StringVar(value=', '.join(row['tags']));note=tk.StringVar(value=row['note'])
         address=tk.StringVar(value=proxy_uri(row['endpoint']).partition('://')[2])
         login=tk.StringVar()
@@ -605,10 +658,22 @@ class ProxyLibraryView(ttk.Frame):
             f"{proxy_uri(row['endpoint'])}\n\n{details}\n\n{tr('Профили')}\n{names}",parent=self)
 
     def menu(self,event):
-        uid=self.table.identify_row(event.y)
-        if not uid:return
-        if uid not in self.table.selection():self.table.selection_set(uid)
-        menu=tk.Menu(self,tearoff=False)
-        for label,fn in [('Проверить',self.check),('Назначить профилю',self.assign),('Изменить',self.edit),('Результат проверки',self.details),('Удалить',self.remove)]:
-            menu.add_command(label=self.app.tr(label),command=lambda f=fn:self.app.guard(f))
-        menu.tk_popup(event.x_root,event.y_root)
+        if event.type==tk.EventType.ButtonPress:
+            uid=self.table.identify_row(event.y)
+            if not uid:return 'break'
+            if uid not in self.table.selection():self.table.selection_set(uid)
+            x,y=event.x_root,event.y_root
+        else:
+            selected=self.table.selection()
+            if not selected:return 'break'
+            self.table.see(selected[0])
+            box=self.table.bbox(selected[0],'address')
+            if not box:return 'break'
+            x,y=self.table.winfo_rootx()+box[0],self.table.winfo_rooty()+box[1]+box[3]
+        self.selection()
+        for i,button in enumerate((self.check_button,self.assign_button,self.edit_button)):
+            self.context.entryconfigure(i,state='disabled' if button.instate(['disabled']) else 'normal')
+        self.context.entryconfigure(3,state=self.extras.entrycget(0,'state'))
+        self.context.entryconfigure(4,state=self.extras.entrycget(2,'state'))
+        self.context.tk_popup(x,y)
+        return 'break'

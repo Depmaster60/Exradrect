@@ -100,9 +100,10 @@ with tempfile.TemporaryDirectory(dir=Path.cwd()) as temp:
         assert app.title.get()=='Корзина'
         assert app.empty_title.cget('text')=='Корзина пуста' and not app.more_button.winfo_ismapped()
         app.empty_action.invoke(); root.update()
-        assert not app.trash_mode and app.more_button.winfo_ismapped()
+        assert not app.trash_mode and not app.actions.winfo_ismapped()
         app.mode(False); app.reset_filters(); root.update()
         app.table.selection_set(ids); root.update()
+        assert app.actions.winfo_ismapped() and app.more_button.winfo_ismapped()
         assert app.delete_button.cget('text')=='Удалить'
         with patch('exradrect.workspace_ui.messagebox.askyesno',return_value=False):
             app.delete_button.invoke(); root.update()
@@ -130,8 +131,9 @@ with tempfile.TemporaryDirectory(dir=Path.cwd()) as temp:
         assert app.query.get()=='' and app.folder_query.get()==''
         app.mode(False); root.geometry('1100x680'); root.update()
         for _ in range(4): app.poll()
-        scheduled=set(root.tk.call('after','info'))
-        scheduled.discard(app.notice.timer)
+        root.update_idletasks()
+        scheduled={timer for timer in root.tk.call('after','info')
+                   if str(root.tk.call('after','info',timer)[0]).endswith('poll')}
         assert scheduled=={app._poll_after}, 'Manual refresh created duplicate polling timers'
         assert app.table.winfo_height()>200
         for widget in descendants(root):

@@ -5,6 +5,7 @@ import tkinter as tk
 from tkinter import ttk, simpledialog
 from .ui import App as Base
 from .workspace_ui import WorkspaceShell
+from .ui_components import center_dialog, dialog_heading
 
 
 class App(WorkspaceShell, Base):
@@ -104,11 +105,12 @@ class App(WorkspaceShell, Base):
         if self.trash_mode:
             raise ValueError('Сначала восстановите профили из корзины.')
         w = tk.Toplevel(self.root); w.title(self.tr('Массовое редактирование')); w.geometry('660x590'); w.configure(bg=self.colors.surface)
+        w.transient(self.root)
+        center_dialog(w,self.root)
         frame = ttk.Frame(w, padding=22); frame.pack(fill='both', expand=True)
-        ttk.Label(frame, text=self.tr('Выбрано профилей: {count}').format(count=len(ids)), font=('Segoe UI',19,'bold')).pack(anchor='w')
         names = [json.loads(self.store.get(pid)['config'])['name'] for pid in ids]
-        ttk.Label(frame, text=', '.join(names[:4]) + (' …' if len(names)>4 else ''),
-                  foreground=self.colors.muted, wraplength=600).pack(anchor='w', pady=(6,16))
+        dialog_heading(frame,self.tr('Выбрано профилей: {count}').format(count=len(ids)),'tag',
+                       ', '.join(names[:4])+(' …' if len(names)>4 else ''))
         modes = {'Добавить теги':'add', 'Удалить указанные теги':'remove', 'Заменить все теги':'replace'}
         modes={self.tr(label):value for label,value in modes.items()}
         mode = tk.StringVar(value=self.tr('Добавить теги')); tags = tk.StringVar()
@@ -138,9 +140,11 @@ class App(WorkspaceShell, Base):
 
     def template_window(self):
         w=tk.Toplevel(self.root);w.title(self.tr('Шаблоны • Extrad'));w.geometry('620x440');w.configure(bg=self.colors.surface)
+        w.transient(self.root)
+        center_dialog(w,self.root)
         frame=ttk.Frame(w,padding=22);frame.pack(fill='both',expand=True)
-        ttk.Label(frame,text=self.tr('Создание из шаблона'),font=('Segoe UI',19,'bold')).pack(anchor='w')
-        ttk.Label(frame,text=self.tr('Сначала выберите профиль и нажмите «В шаблон».\nКопируются только настройки, без сессий.'),foreground=self.colors.muted).pack(anchor='w',pady=14)
+        dialog_heading(frame,self.tr('Создание из шаблона'),'layers',
+                       self.tr('Сохраните настройки через меню профиля → «Сохранить шаблон».'))
         rows=self.templates.list();names=[r['name']+' · '+r['id'][:8] for r in rows]
         combo=ttk.Combobox(frame,values=names,state='readonly');combo.pack(fill='x')
         if rows:combo.current(0)
@@ -151,7 +155,10 @@ class App(WorkspaceShell, Base):
             if combo.current()<0:raise ValueError('Сначала сохраните шаблон.')
             ids=self.templates.create(rows[combo.current()]['id'],prefix.get(),int(count.get()))
             self.message.set(f'Создано профилей: {len(ids)}. Данные сайтов не копировались.');w.destroy()
-        ttk.Button(frame,text=self.tr('Создать профили'),style='Accent.TButton',command=lambda:self.guard(create)).pack(anchor='e',pady=20)
+        ttk.Button(frame,text=self.tr('Создать профили'),style='Accent.TButton',
+                   state='normal' if rows else 'disabled',command=lambda:self.guard(create)).pack(anchor='e',pady=20)
+        w.bind('<Escape>',lambda _:w.destroy())
+        return w
 
     def backup_window(self):
         files=sorted((self.store.root/'backups').glob('*.exradrect'))

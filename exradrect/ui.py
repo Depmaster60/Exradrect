@@ -9,6 +9,7 @@ from . import __version__
 from .model import DEFAULT, proxy_uri
 from .archives import backup, restore, atomic_write
 from .service import Profiles
+from .ui_components import center_dialog, dialog_heading
 
 STATES = {'stopped':'Остановлен', 'starting':'Запускается', 'running':'Работает',
           'stopping':'Останавливается', 'saving':'Сохраняется', 'recovery':'Требуется восстановление',
@@ -145,40 +146,56 @@ class App:
         window=tk.Toplevel(self.root)
         window.transient(self.root)
         window.configure(bg=palette(self.root).surface)
-        window.geometry('620x630')
-        form=ttk.Frame(window,padding=20);form.pack(fill='both',expand=True)
+        window.minsize(490,440)
+        window.geometry('590x490')
+        form=ttk.Frame(window,padding=(22,18));form.pack(fill='both',expand=True)
         tr=getattr(self,'tr',str)
         window.title(tr('Настройки профиля'))
-        ttk.Label(form,text=tr('Изменить профиль' if pid else 'Создать профиль'),style='PageTitle.TLabel').pack(anchor='w',pady=(0,16))
+        dialog_heading(form,tr('Изменить профиль' if pid else 'Создать профиль'),'user-round',
+                       cfg['name'] if pid else None)
+        center_dialog(window,self.root)
+        buttons = ttk.Frame(form)
+        buttons.pack(side='bottom',fill='x',pady=(12,0))
+        ttk.Separator(form,style='Rule.TSeparator').pack(side='bottom',fill='x',pady=(12,0))
         book=ttk.Notebook(form);book.pack(fill='both',expand=True)
         general=ttk.Frame(book,padding=16)
         connection=ttk.Frame(book,padding=16)
         book.add(general,text=tr('Профиль'));book.add(connection,text=tr('Подключение'))
         fields={}
+        for section in (general,connection):
+            section.columnconfigure((0,1),weight=1,uniform='field')
         for key,label,value in [('name','Название',cfg['name']),('description','Описание',cfg['description']),
             ('tags','Теги через запятую',', '.join(cfg['tags'])),('folder','Папка (метка)',cfg['folder']),
             ('label','Пользовательский статус (метка)',cfg['label']),('start_pages','Стартовые URL через пробел',' '.join(cfg['start_pages'])),
             ('proxy','Адрес прокси',proxy_uri(cfg['proxy']) if cfg['proxy'] else '')]:
             section=connection if key in ('proxy','start_pages') else general
-            ttk.Label(section,text=tr(label)).pack(anchor='w',pady=(9,2))
+            row,col,span = {'name':(0,0,2),'description':(1,0,2),'tags':(2,0,1),'folder':(2,1,1),
+                            'label':(3,0,2),'start_pages':(0,0,2),'proxy':(1,0,2)}[key]
+            cell = ttk.Frame(section)
+            cell.grid(row=row,column=col,columnspan=span,sticky='ew',padx=(0,8) if key=='tags' else 0,pady=(0,8))
+            ttk.Label(cell,text=tr(label)).pack(anchor='w',pady=(0,2))
             v=tk.StringVar(value=value)
             fields[key]=v
             if key == 'folder' and hasattr(self, '_folder_names'):
-                entry = ttk.Combobox(section,textvariable=v,values=['', *self._folder_names])
+                entry = ttk.Combobox(cell,textvariable=v,values=['', *self._folder_names])
             else:
-                entry = ttk.Entry(section,textvariable=v,show='•' if key=='proxy' else '')
+                entry = ttk.Entry(cell,textvariable=v,show='•' if key=='proxy' else '')
             entry.pack(fill='x')
+            if key=='name':
+                window.after_idle(entry.focus_set)
             if key == 'proxy':
                 from .entry_edit import install_entry_editing
                 install_entry_editing(entry)
                 show = tk.BooleanVar(window)
-                ttk.Checkbutton(section,text=tr('Показать строку прокси'),variable=show,
-                                command=lambda field=entry:field.configure(show='' if show.get() else '•')).pack(anchor='w',pady=5)
+                ttk.Checkbutton(cell,text=tr('Показать строку прокси'),variable=show,
+                                command=lambda field=entry:field.configure(show='' if show.get() else '•')).pack(anchor='w',pady=(4,0))
+        options=ttk.Frame(connection)
+        options.grid(row=2,column=0,columnspan=2,sticky='ew')
         if not pid:
             native_environment = tk.BooleanVar(master=window, value=False)
-            ttk.Checkbutton(connection, text=tr('Штатная среда Chromium'), variable=native_environment).pack(anchor='w', pady=(10, 0))
-        ttk.Label(connection,text=tr('Пустой адрес включает прямое соединение. Для адреса без протокола используется HTTP.'),wraplength=480).pack(anchor='w',pady=12)
-        ttk.Button(connection,text=tr('Логин и пароль прокси…'),state='normal' if pid else 'disabled',
+            ttk.Checkbutton(options, text=tr('Штатная среда Chromium'), variable=native_environment).pack(anchor='w')
+        ttk.Label(options,text=tr('Пустой адрес включает прямое соединение. Для адреса без протокола используется HTTP.'),style='Muted.TLabel',wraplength=420).pack(anchor='w',pady=6)
+        ttk.Button(options,text=tr('Логин и пароль прокси…'),state='normal' if pid else 'disabled',
                    command=lambda:self.guard(lambda:self.assign_proxy(pid))).pack(anchor='w',pady=4)
         def save():
             from .proxy_check import parse_proxy
@@ -215,8 +232,6 @@ class App:
                 self.message.set('Профиль создан: '+c['name'])
                 return
             window.destroy()
-        buttons = ttk.Frame(form)
-        buttons.pack(fill='x',pady=(12,0))
         ttk.Button(buttons,text=tr('Сохранить'),style='Accent.TButton',command=lambda:self.guard(save)).pack(side='right')
         ttk.Button(buttons,text=tr('Отмена'),command=window.destroy).pack(side='right',padx=(0,8))
         window.bind('<Escape>',lambda _:window.destroy())
@@ -276,11 +291,23 @@ class App:
             self.message.set(message)
 
     def preview(self,title,text,action=None,label='Применить'):
-        w=tk.Toplevel(self.root);w.title(title);w.geometry('820x600');w.configure(bg=palette(self.root).surface)
-        t=tk.Text(w,bg=palette(self.root).surface,fg=palette(self.root).ink,insertbackground=palette(self.root).ink,wrap='word');t.pack(fill='both',expand=True,padx=12,pady=12);t.insert('1.0',text);t.configure(state='disabled')
+        tr=getattr(self,'tr',str)
+        w=tk.Toplevel(self.root);w.title(tr(title));w.geometry('760x500')
+        w.transient(self.root)
+        center_dialog(w,self.root)
+        frame=ttk.Frame(w,padding=20);frame.pack(fill='both',expand=True)
+        dialog_heading(frame,tr(title),'info')
+        footer=ttk.Frame(frame);footer.pack(side='bottom',fill='x',pady=(12,0))
+        p=palette(self.root)
+        t=tk.Text(frame,bg=p.panel,fg=p.ink,insertbackground=p.ink,wrap='word',relief='flat',
+                  borderwidth=0,padx=12,pady=12,font=('Segoe UI',10))
+        t.pack(fill='both',expand=True);t.insert('1.0',text);t.configure(state='disabled')
         if action:
             def apply():action();w.destroy()
-            ttk.Button(w,text=label,command=lambda:self.guard(apply)).pack(pady=10)
+            ttk.Button(footer,text=tr(label),style='Accent.TButton',command=lambda:self.guard(apply)).pack(side='right')
+        ttk.Button(footer,text=tr('Закрыть'),command=w.destroy).pack(side='right',padx=(0,8 if action else 0))
+        w.bind('<Escape>',lambda _:w.destroy())
+        return w
 
     def history(self):
         import difflib

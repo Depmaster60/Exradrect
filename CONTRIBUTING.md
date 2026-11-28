@@ -21,7 +21,9 @@ python -m exradrect --data ".runtime-data/dev"
 
 | Задача | Откуда начать |
 | --- | --- |
-| Окна, таблицы, темы | [ui.py](exradrect/ui.py), [workspace_ui.py](exradrect/workspace_ui.py), [table_controls.py](exradrect/table_controls.py), [appearance.py](exradrect/appearance.py) |
+| Главное окно, вкладки, поиск и темы | [workspace_ui.py](exradrect/workspace_ui.py), [ui_components.py](exradrect/ui_components.py), [appearance.py](exradrect/appearance.py) |
+| Таблицы и действия в строках | [table_controls.py](exradrect/table_controls.py), [profile_table_ui.py](exradrect/profile_table_ui.py), [workspace_directory.py](exradrect/workspace_directory.py) |
+| Форма профиля и команды менеджера | [ui.py](exradrect/ui.py), [dashboard.py](exradrect/dashboard.py) |
 | Создание и изменение профилей | [service.py](exradrect/service.py), [model.py](exradrect/model.py), [store.py](exradrect/store.py) |
 | Запуск и остановка | [lifecycle.py](exradrect/lifecycle.py), [startup.py](exradrect/startup.py), [environment_runtime.py](exradrect/environment_runtime.py) |
 | Импорт, проверка и применение прокси | [proxy_files.py](exradrect/proxy_files.py), [proxy_check.py](exradrect/proxy_check.py), [proxy_library_ui.py](exradrect/proxy_library_ui.py), [proxy_relay.py](exradrect/proxy_relay.py) |

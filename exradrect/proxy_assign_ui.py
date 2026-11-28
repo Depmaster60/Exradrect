@@ -7,15 +7,18 @@ from .entry_edit import install_entry_editing
 from .model import proxy_uri
 from .proxy_check import parse_proxy
 from .proxy_library import ProxyLibrary
+from .ui_components import center_dialog, dialog_heading
 
 
 def open_assignment(app,preferred_pid=None):
     profiles=app.store.list()
     if not profiles: raise ValueError('Сначала создайте профиль.')
     tr=getattr(app,'tr',str)
-    w=tk.Toplevel(app.root); w.title(tr('Прокси профиля · авторизация')); w.geometry('680x730'); w.configure(bg=palette(w).surface)
+    w=tk.Toplevel(app.root); w.title(tr('Прокси профиля · авторизация')); w.configure(bg=palette(w).surface)
+    w.transient(app.root)
+    center_dialog(w,app.root)
     frame=ttk.Frame(w,padding=24);frame.pack(fill='both',expand=True)
-    ttk.Label(frame,text=tr('Прокси для профиля'),font=('Segoe UI',19,'bold')).pack(anchor='w',pady=(0,16))
+    dialog_heading(frame,tr('Прокси для профиля'),'wifi')
     names=[json.loads(p['config'])['name']+' · '+p['id'][:8] for p in profiles]
     combo=ttk.Combobox(frame,values=names,state='readonly');combo.pack(fill='x');combo.current(0)
     if preferred_pid:
@@ -38,8 +41,12 @@ def open_assignment(app,preferred_pid=None):
     raw=ttk.Entry(frame,textvariable=address,show='•');raw.pack(fill='x')
     authenticate=ttk.Checkbutton(frame,text=tr('Использовать логин и пароль'),variable=use_auth)
     authenticate.pack(anchor='w',pady=(8,4))
-    ttk.Label(frame,text=tr('Логин')).pack(anchor='w');login=ttk.Entry(frame,textvariable=username);login.pack(fill='x',pady=4)
-    ttk.Label(frame,text=tr('Пароль')).pack(anchor='w');secret=ttk.Entry(frame,textvariable=password,show='•');secret.pack(fill='x',pady=4)
+    credentials=ttk.Frame(frame);credentials.pack(fill='x')
+    credentials.columnconfigure((0,1),weight=1,uniform='credential')
+    for col,label in enumerate(('Логин','Пароль')):
+        ttk.Label(credentials,text=tr(label)).grid(row=0,column=col,sticky='w',padx=(8 if col else 0,0))
+    login=ttk.Entry(credentials,textvariable=username);login.grid(row=1,column=0,sticky='ew',pady=4)
+    secret=ttk.Entry(credentials,textvariable=password,show='•');secret.grid(row=1,column=1,sticky='ew',padx=(8,0),pady=4)
     visible=tk.BooleanVar()
     def reveal():
         for field in (raw,secret):field.configure(show='' if visible.get() else '•')
@@ -81,5 +88,8 @@ def open_assignment(app,preferred_pid=None):
         app.service.assign_proxy(pid,proxy,keep_saved,**options())
         app.message.set('Прокси сохранён. Пароль зашифрован; маршрут браузера требует проверки.' if proxy and (proxy.username or use_auth.get()) else 'Настройки прокси сохранены.')
         password.set('');address.set('');w.destroy()
-    ttk.Button(frame,text=tr('Сохранить'),style='Accent.TButton',command=lambda:app.guard(save)).pack(anchor='e',side='bottom')
+    footer=ttk.Frame(frame);footer.pack(side='bottom',fill='x',pady=(10,0))
+    ttk.Button(footer,text=tr('Сохранить'),style='Accent.TButton',command=lambda:app.guard(save)).pack(side='right')
+    ttk.Button(footer,text=tr('Отмена'),command=w.destroy).pack(side='right',padx=(0,8))
+    w.bind('<Escape>',lambda _:w.destroy())
     return w

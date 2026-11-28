@@ -47,7 +47,7 @@ with tempfile.TemporaryDirectory() as temporary, patch('tkinter.messagebox.showe
             raw = dialog.controls['arguments']
             raw.insert('1.0','--mute-audio')
             preferences = app.preferences_window()
-            for name in ('Тёмная','Океан','Компактные строки таблиц','Сводка профилей в боковой панели','Сохранить'):
+            for name in ('Тёмная','Океан','Компактные строки таблиц','Сводка под таблицей профилей','Сохранить'):
                 find(preferences,name).invoke()
             root.update()
             assert app.table.selection() == (pid,)
@@ -74,7 +74,7 @@ with tempfile.TemporaryDirectory() as temporary, patch('tkinter.messagebox.showe
             find(preferences,'Отмена').invoke()
             assert app.appearance.theme == 'dark'
             preferences = app.preferences_window()
-            for name in ('Светлая','Ирис','Компактные строки таблиц','Сводка профилей в боковой панели','Сохранить'):
+            for name in ('Светлая','Графит','Компактные строки таблиц','Сводка под таблицей профилей','Сохранить'):
                 find(preferences,name).invoke()
             root.update()
             assert palette(root).surface == LIGHT.surface and app.summary.winfo_ismapped()

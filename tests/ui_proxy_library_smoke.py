@@ -65,14 +65,11 @@ with tempfile.TemporaryDirectory() as temp:
         assert view.table.set('1','place')=='EE, Tallinn' and view.table.set('1','checked')!='—'
         from exradrect.proxy_ui import report_text
         assert 'Внешний IP (IPv4): 203.0.113.42' in report_text(view.rows['1']['result'])
-        filters = next(w for w in descendants(view) if w.winfo_class()=='TCombobox'
-                       and 'Выходной IPv4' in w['values'])
-        filters.set('Выходной IPv4')
-        filters.event_generate('<<ComboboxSelected>>')
+        filters = view.filter_menu
+        filters.invoke('Выходной IPv4')
         root.update()
         assert view.table.get_children()==('1',)
-        filters.current(0)
-        filters.event_generate('<<ComboboxSelected>>')
+        filters.invoke('Все')
         root.update()
         view.library.add(parse_import('socks5://other:OTHER@proxy.example:1080'))
         view.refresh()
@@ -120,8 +117,7 @@ with tempfile.TemporaryDirectory() as temp:
             buttons['Добавить'].invoke()
             assert view.library.credentials(index).host == (normalized.split(']:')[0][1:] if version==6 else raw_ip.split(':')[0])
         view.library.checked(6, 1, {'ok':True,'external_ip':'2001:db8::42'})
-        filters.set('Выходной IPv6')
-        filters.event_generate('<<ComboboxSelected>>')
+        filters.invoke('Выходной IPv6')
         root.update()
         assert view.table.get_children()==('6',)
         assert 'Внешний IP (IPv6): 2001:db8::42' in report_text(view.rows['6']['result'])

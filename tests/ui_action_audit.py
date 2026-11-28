@@ -1,13 +1,13 @@
 """Real Tk callback audit with temporary files; external boundaries are marked."""
 import json
 from pathlib import Path
-import sys
 import tempfile
 import time
 import tkinter as tk
 from unittest.mock import patch
 from exradrect.store import Store
 from exradrect.lifecycle import Lifecycle
+from exradrect.platform_win import discover_browser
 from exradrect.dashboard import App
 
 
@@ -24,7 +24,7 @@ def button(parent,text):
 with tempfile.TemporaryDirectory(dir=Path.cwd()) as temp:
     folder=Path(temp); store=Store(folder); root=tk.Tk(); errors=[]; audited=[]
     root.report_callback_exception=lambda *args:errors.append('Tk callback failed')
-    life=Lifecycle(store,sys.executable,scanner=lambda:[])
+    life=Lifecycle(store,discover_browser(),scanner=lambda:[])
     app=App(root,store,life,'http://127.0.0.1:18743/')
     def dialogs(): return [w for w in root.winfo_children() if isinstance(w,tk.Toplevel)]
     def close_dialogs():
@@ -34,7 +34,7 @@ with tempfile.TemporaryDirectory(dir=Path.cwd()) as temp:
         app.mode(False); app.reset_filters(); app.table.selection_set(pid); root.update()
     def menu(label):
         for index in range(app.more.index('end')+1):
-            if app.more.entrycget(index,'label')==label:
+            if app.more.type(index)=='command' and app.more.entrycget(index,'label')==label:
                 app.more.invoke(index); root.update(); return
         raise AssertionError(label)
     def error(*args,**kwargs): errors.append(str(args[0]) if args else 'dialog error')
