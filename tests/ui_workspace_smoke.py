@@ -42,7 +42,7 @@ with tempfile.TemporaryDirectory(dir=Path.cwd()) as temp:
         env=cfg['environment']
         assert all(env[key]=='proxy' for key in ('timezone_mode','geolocation_mode','languages_mode'))
         assert env['geolocation_permission']=='ask' and env['ui_language_mode']=='language'
-        assert env['screen']=={'width':1920,'height':1080,'scale':1} and 'gpu' not in env
+        assert env['screen']=={'width':1920,'height':1080,'scale':1} and 'gpu' in env
         assert not store.path(pid).exists()
         folder_dialog=app.create_folder()
         next(w for w in descendants(folder_dialog) if w.winfo_class()=='TEntry').insert(0,'Проект')

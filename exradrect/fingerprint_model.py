@@ -43,6 +43,11 @@ PROFILE_HARDWARE = (
 )
 
 
+def random_hardware():
+    gpu, cpu, memory = secrets.choice(PROFILE_HARDWARE)
+    return {'gpu': gpu, 'cpu': cpu, 'device_memory': memory}
+
+
 def random_environment(version,native=False,*,emulate_screen=False,emulate_gpu=False):
     match=re.fullmatch(r'(\d+)\.\d+\.\d+\.\d+',version or '')
     if not match: raise ValueError('Сначала выберите ядро Chromium с определяемой версией.')
@@ -58,8 +63,7 @@ def random_environment(version,native=False,*,emulate_screen=False,emulate_gpu=F
     if native:
         environment['device_memory']=secrets.choice([4,8])
     if native and emulate_gpu:
-        gpu, cpu, memory = secrets.choice(PROFILE_HARDWARE)
-        environment.update(gpu=gpu, device_memory=memory, cpu=cpu)
+        environment.update(random_hardware())
         environment.pop('dnt')
     return environment
 

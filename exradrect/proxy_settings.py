@@ -16,10 +16,13 @@ def new_environment(environment=None, *, browser=None, randomize=False):
         'webgpu_mode': 'webgl',
     }
     if randomize:
-        from .fingerprint_model import random_environment
+        from .fingerprint_model import random_environment, random_hardware
         from .platform_win import file_version
-        defaults.update(random_environment(file_version(browser) if browser else '',
-                                           native=True, emulate_gpu=True))
+        version = file_version(browser) if browser else 'unknown'
+        if version == 'unknown':
+            defaults.update(random_hardware())
+        else:
+            defaults.update(random_environment(version, native=True, emulate_gpu=True))
     defaults.pop('dnt', None)
     if 'media_synthetic' in available:
         defaults['media'] = 'synthetic'
