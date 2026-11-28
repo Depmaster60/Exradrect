@@ -40,7 +40,9 @@ with tempfile.TemporaryDirectory(dir=Path.cwd()) as temp:
             with patch('exradrect.native_persona.capabilities',return_value={'cpu_native','identity_native','webgl_info','webgpu_info'}):
                 quick=app.quick_create();root.update()
             assert json.loads(store.get(quick)['config'])['environment']['identity']['browser_major']==159
-            assert json.loads(store.get(quick)['config'])['environment']['gpu']=='amd_radeon_610m'
+            from exradrect.fingerprint_model import PROFILE_HARDWARE
+            selected = json.loads(store.get(quick)['config'])['environment']
+            assert (selected['gpu'],selected['cpu'],selected['device_memory']) in PROFILE_HARDWARE
         app.table.selection_set(pid);root.update()
         dialog=app.assign_proxy(pid);root.update()
         entries=[w for w in descendants(dialog) if w.winfo_class()=='TEntry']

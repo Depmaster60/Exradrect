@@ -15,18 +15,11 @@ def new_environment(environment=None, *, browser=None, randomize=False):
         'screen': {'width': 1920, 'height': 1080, 'scale': 1},
         'webgpu_mode': 'webgl',
     }
-    gpu_available = {'webgl_info', 'webgpu_info'} <= available
-    if randomize and {'cpu_native', 'identity_native'} <= available:
+    if randomize:
         from .fingerprint_model import random_environment
         from .platform_win import file_version
-
-        version = file_version(browser)
-        try:
-            defaults.update(random_environment(version, native='device_memory' in available, emulate_gpu=gpu_available))
-        except ValueError:
-            pass
-    if gpu_available:
-        defaults.setdefault('gpu', 'amd_radeon_610m')
+        defaults.update(random_environment(file_version(browser) if browser else '',
+                                           native=True, emulate_gpu=True))
     defaults.pop('dnt', None)
     if 'media_synthetic' in available:
         defaults['media'] = 'synthetic'

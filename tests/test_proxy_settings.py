@@ -34,7 +34,7 @@ class ProxySettingsTests(unittest.TestCase):
             'webgl_info', 'webgpu_info', 'voices_filtered', 'media_synthetic',
         }):
             defaults = new_environment(browser='fixture.exe')
-        self.assertEqual(defaults['gpu'], 'amd_radeon_610m')
+        self.assertNotIn('gpu', defaults)
         self.assertEqual(defaults['webgpu_mode'], 'webgl')
         self.assertEqual(defaults['geolocation_permission'], 'ask')
         self.assertEqual(defaults['ui_language_mode'], 'language')

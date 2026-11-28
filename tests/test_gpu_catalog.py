@@ -25,6 +25,19 @@ class GpuCatalogTests(unittest.TestCase):
         self.assertNotIn('dnt', environment)
         self.assertIn('Chrome/159.0.0.0', user_agent(environment['identity']))
 
+    def test_all_random_templates_validate_and_creation_never_falls_back_to_real(self):
+        from unittest.mock import patch
+        from exradrect.fingerprint_model import PROFILE_HARDWARE
+        from exradrect.proxy_settings import new_environment
+        self.assertGreater(len(PROFILE_HARDWARE), 100)
+        for gpu, cpu, memory in PROFILE_HARDWARE:
+            validate_environment({'gpu': gpu, 'cpu': cpu, 'device_memory': memory})
+        with patch('exradrect.platform_win.file_version', return_value='159.0.8153.0'), \
+             patch('exradrect.native_persona.capabilities', return_value=set()):
+            profile = new_environment(browser='fixture.exe', randomize=True)
+        self.assertIn((profile['gpu'],profile['cpu'],profile['device_memory']), PROFILE_HARDWARE)
+        self.assertNotIn('hardware_sample', profile)
+
     def test_requested_windows_renderers_feed_webgpu_from_same_preset(self):
         requested = (
             ('AMD', 'AMD Radeon RX 7800 XT', '0000747E', 'Direct3D11 vs_5_0 ps_5_0, D3D11'),

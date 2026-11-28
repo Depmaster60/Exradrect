@@ -18,7 +18,6 @@ def open_editor(app):
     pid=ids[0];app.life.idle(pid);cfg=json.loads(app.store.get(pid)['config']);env=cfg['environment']
     from .platform_win import file_version
     version=file_version(app.life.browser) if app.life.browser else 'unknown';caps=capabilities(app.life.browser)
-    native_ready={'device_memory','webgl_info','webgpu_info'}<=caps
     w=tk.Toplevel(app.root);w.title('Изменить отпечаток · '+cfg['name']);w.configure(bg=p.surface)
     width=min(980,w.winfo_screenwidth()-50);height=min(900,w.winfo_screenheight()-100)
     w.geometry(f'{width}x{height}+30+25');w.minsize(min(800,width),min(620,height));styles(w)
@@ -238,12 +237,13 @@ def open_editor(app):
     def randomize():
         bulk[0]=True
         try:
-            generated=random_environment(version,native=native_ready,emulate_screen=screen_mode.get(),emulate_gpu=gpu_mode.get())
+            generated=random_environment(version,native=True,emulate_screen=screen_mode.get(),emulate_gpu=True)
             if platform.get()!='Штатная':generated['identity']['platform']=platform.get()
             identity[0]=generated['identity'];platform.set(identity[0]['platform']);seed[0]=secrets.token_hex(16);cpu_mode.set(True);cpu.set(str(generated['cpu']));enabled.set(True)
-            if 'device_memory' in generated:memory_mode.set(True);memory.set(str(generated['device_memory']))
             if 'gpu' in generated:
+                gpu_mode.set(True)
                 item=GPU_PRESETS[generated['gpu']];vendor.set(item['vendor']);renderer.set(item['renderer']);gpu_key.set(generated['gpu'])
+            cpu.set(str(generated['cpu']));memory_mode.set(True);memory.set(str(generated['device_memory']))
             if 'screen' in generated:
                 for key,value in generated['screen'].items():fields[key].set(str(value))
             dnt.set('default' if 'dnt' not in generated else 'on' if generated['dnt'] else 'off');constrain()

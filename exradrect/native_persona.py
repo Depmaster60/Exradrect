@@ -120,6 +120,10 @@ for _vendor, _models in _WINDOWS_GPU_MODELS.items():
         GPU_PRESETS[_key] = _windows_gpu_preset(_vendor, *_model)
 
 
+from .hardware_catalog import extend_presets
+REFERENCE_GPUS = extend_presets(GPU_PRESETS)
+
+
 def gpu_choices(vendor=None,platform=None):
     """Atomic catalog pairs; the current engine only supports Windows metadata."""
     if platform not in (None,'Штатная','Windows 10','Windows 11'):return []

@@ -3,11 +3,43 @@ import re
 import secrets
 
 
+from .native_persona import GPU_PRESETS, REFERENCE_GPUS
+
+# Templates for synthetic profiles. Each tuple is (logical processors, deviceMemory).
+# Match the complete adapter description so an integrated or laptop variant
+# does not inherit a similarly named desktop card's template.
+MODEL_CONFIGS = {
+    'Intel(R) HD Graphics 500': ((4, 4),),
+    'Intel(R) HD Graphics 620': ((4, 8),),
+    'Intel(R) UHD Graphics 620': ((4, 8), (8, 8)),
+    'Intel(R) UHD Graphics 630': ((6, 8), (12, 8)),
+    'Intel(R) Iris(R) Xe Graphics': ((8, 8), (12, 8)),
+    'Intel(R) Arc(TM) A750 Graphics': ((12, 8), (16, 8)),
+    'Intel(R) Arc(TM) A770 Graphics': ((12, 8), (16, 8)),
+    'AMD Radeon RX 580': ((8, 8), (12, 8)),
+    'AMD Radeon RX 5600 XT': ((12, 8),),
+    'AMD Radeon RX 5700 XT': ((12, 8), (16, 8)),
+    'AMD Radeon RX 6600': ((12, 8), (16, 8)),
+    'AMD Radeon RX 6700 XT': ((12, 8), (16, 8)),
+    'AMD Radeon RX 7800 XT': ((12, 8), (16, 8)),
+    'NVIDIA GeForce GT 1030': ((4, 4), (8, 8)),
+    'NVIDIA GeForce GTX 1050 Ti': ((4, 8), (8, 8)),
+    'NVIDIA GeForce GTX 1060 6GB': ((8, 8), (12, 8)),
+    'NVIDIA GeForce GTX 1650': ((8, 8), (12, 8)),
+    'NVIDIA GeForce RTX 2060 SUPER': ((12, 8), (16, 8)),
+    'NVIDIA GeForce RTX 3060': ((12, 8), (16, 8)),
+    'NVIDIA GeForce RTX 3070': ((12, 8), (16, 8)),
+    'NVIDIA GeForce RTX 4070': ((12, 8), (16, 8)),
+    'NVIDIA GeForce RTX 4080': ((16, 8), (24, 8)),
+}
+
 PROFILE_HARDWARE = (
     ('amd_radeon_610m', 8, 8),
     ('amd_radeon_680m', 20, 8),
     ('amd_radeon_890m', 20, 4),
     ('amd_rx6400', 12, 8),
+    *((key, threads, memory) for key in REFERENCE_GPUS
+      for threads, memory in MODEL_CONFIGS.get(GPU_PRESETS[key]['description'], ())),
 )
 
 

@@ -6,6 +6,9 @@ from .archives import atomic_write
 
 
 def validate_environment(value):
+    if isinstance(value, dict) and 'hardware_sample' in value:
+        value = dict(value)
+        value.pop('hardware_sample')  # Retain saved settings from the measured-sample editor.
     if not isinstance(value,dict) or set(value)-{'languages','languages_mode','timezone','timezone_mode','cpu','screen','identity','dnt','geolocation','geolocation_mode','geolocation_permission','device_memory','gpu','webgpu_mode','ui_language','ui_language_mode','hardware_acceleration','extra_args','privacy_seed','audio_noise','font_policy','voice_language','media','canvas_noise','webrtc','webrtc_mask_ip'}:
         raise ValueError('Неизвестные настройки отпечатка.')
     value=json.loads(json.dumps(value))
