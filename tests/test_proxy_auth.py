@@ -255,7 +255,7 @@ class ProxyVaultTests(unittest.TestCase):
         cfg['proxy']['port']+=1
         with self.assertRaises(ValueError):load_proxy(self.store,self.pid,cfg['proxy'])
         exported=Path(self.temp.name)/'export.json';self.service.export([self.pid],exported)
-        for value in (exported.read_text(),(self.store.root/'events.jsonl').read_text()):
+        for value in (exported.read_text(encoding='utf-8'), (self.store.root/'events.jsonl').read_text(encoding='utf-8')):
             self.assertNotIn('TEST-PASSWORD',value);self.assertNotIn('account',value)
 
     def test_metadata_failure_restores_previous_secret(self):

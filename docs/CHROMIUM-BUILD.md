@@ -1,18 +1,6 @@
-# Подготовка собственного Chromium
+# Сборка собственного Chromium для Windows
 
-Актуальные пути после переноса 14 ноября 2026: исходники — `D:\Extradrect Chorme\ExradrectBuild\chromium\src`, инструменты — соседняя папка `depot_tools`. Для существующего checkout запускайте `D:\Extradrect Chorme\Exradrect\apply-native-core.cmd`: он устанавливает исправления путей Rust/Protobuf, собирает ядро и запускает проверки. Старые сведения о загрузке ниже относятся к 11 ноября. Путь содержит пробел: аргументы с полным путём должны быть заключены в кавычки; `autoninja.py` вызывается через Python, без проблемной batch-обёртки.
-
-
-Приложение остаётся в `D:\Extradrect Chorme\Exradrect`. Для исходников и инструментов выбран отдельный путь без пробелов: `D:\ExradrectBuild`. Это каталог сборки ядра, а не новая версия приложения.
-
-## Фактическая проверка 11 ноября 2026
-
-- Git `D:\Extradrect Chorme\Git\cmd\git.exe`: версия 2.56.1.windows.1.
-- Доступно около 607,8 GiB на D:; NTFS проверяется через DriveInfo без CIM. Старое ограничение 39,7 GiB к этому диску не относится.
-- `D:\ExradrectBuild` и его `depot_tools` отсутствуют.
-- Visual Studio Installer, Visual Studio и Windows SDK по стандартным путям не обнаружены. Это не полная инвентаризация всех нестандартных установок; запросы CIM недоступны.
-- Из среды помощника оба `git ls-remote` (depot_tools и Chromium) завершаются `Could not resolve host: chromium.googlesource.com`. Доступ в пользовательском PowerShell ранее подтверждён пользователем, но здесь повторно не подтверждён.
-- Исходники Chromium не скачаны. Компиляция, запуск собственного ядра и изменение отпечатка не выполнены.
+Команды запускаются из корня клонированного репозитория. Скрипты используют соседний каталог `..\ExradrectBuild` для исходников и инструментов. Для запуска переносимого менеджера этот этап необязателен.
 
 ## Требования
 
@@ -33,7 +21,6 @@
 Сначала выполнить проверку без изменений файлов, реестра и PATH:
 
 ```powershell
-Set-Location 'D:\Extradrect Chorme\Exradrect'
 & '.\tools\chromium_preflight.ps1'
 ```
 
@@ -57,12 +44,13 @@ Set-Location 'D:\Extradrect Chorme\Exradrect'
 
 ## Если checkout уже существует или загрузка прервалась
 
-Скрипт не клонирует поверх существующего `D:\Extradrect Chorme\ExradrectBuild\chromium`, не удаляет его и не выполняет reset/clean. Сначала в **cmd.exe** проверить состояние:
+Скрипт не клонирует поверх существующего `..\ExradrectBuild\chromium`, не удаляет его и не выполняет reset/clean. Сначала в **cmd.exe** проверить состояние:
 
 ```bat
-set "PATH=D:\Extradrect Chorme\ExradrectBuild\depot_tools;D:\Extradrect Chorme\Git\cmd;%PATH%"
+for %I in ("..\ExradrectBuild") do set "BUILD_ROOT=%~fI"
+set "PATH=%BUILD_ROOT%\depot_tools;%PATH%"
 set "DEPOT_TOOLS_WIN_TOOLCHAIN=0"
-cd /d "D:\Extradrect Chorme\ExradrectBuild\chromium"
+cd /d "%BUILD_ROOT%\chromium"
 type .gclient
 git -C src remote -v
 git -C src status --short
@@ -82,26 +70,27 @@ git -C src rev-parse HEAD
 
 ## Первая компиляция после сверки требований
 
-В cmd.exe с теми же PATH и DEPOT_TOOLS_WIN_TOOLCHAIN:
+Откройте cmd.exe в корне проекта. Подготовьте каталог сборки, затем запустите скрипт установки патчей и проверки ядра. Каждый шаг требует успешного завершения предыдущего.
 
 ```bat
-cd /d "D:\Extradrect Chorme\ExradrectBuild\chromium\src"
+for %I in ("..\ExradrectBuild") do set "BUILD_ROOT=%~fI"
+set "PATH=%BUILD_ROOT%\depot_tools;%PATH%"
+set "DEPOT_TOOLS_WIN_TOOLCHAIN=0"
+pushd "%BUILD_ROOT%\chromium\src"
 type docs\windows_build_instructions.md
-where python3
 gn gen out\Exradrect --args="is_debug=true is_component_build=true target_cpu=\"x64\" symbol_level=1 blink_symbol_level=0 v8_symbol_level=0"
-python "D:\Extradrect Chorme\ExradrectBuild\depot_tools\autoninja.py" -C out\Exradrect chrome
+popd
+apply-native-core.cmd
 ```
 
-`where python3` должен первым показывать Python из depot_tools. Эта конфигурация предназначена для разработки, не для готового дистрибутива. Команды генерации и компиляции пока не выполнялись. Sandbox и TLS остаются включёнными; обход ограничений среды не добавлен.
-
-После успешной сборки указать **полный** `out\Exradrect\chrome.exe` через выбор браузера в менеджере. Не переносить один EXE отдельно от DLL и ресурсов. Затем повторить реальные браузерные и сетевые проверки; одно наличие бинарника не подтверждает изоляцию, работу прокси или подмену отпечатка.
+Закройте окна собственной сборки Chromium перед запуском скрипта. После успешной сборки и проверок откройте `launch-compiled.cmd` в корне проекта. Для запуска нужны также DLL и ресурсы из каталога сборки.
 
 ## Ошибка MIDL на русской локали
 
 Если MIDL сообщает `output different` и различие находится в хеше ASCII-имени библиотеки TLB, для выбранной ревизии подготовлено общее исправление:
 
 ```powershell
-py -3.12 'D:\Extradrect Chorme\Exradrect\tools\fix_midl_locale.py' --apply
+py -3.12 '.\tools\fix_midl_locale.py' --apply
 ```
 
 Скрипт сохраняет исходный midl.py в соседний midl.py.exradrect-original, оставляет сравнение с эталонами включённым и возвращает два ранее заменённых эталона из .original после проверки. Нормализуется хеш имени библиотеки согласно LCID в заголовке TLB; не выполняется принятие произвольных результатов компилятора. Патч проверен нативной компиляцией обоих проблемных IDL, 48 исходными TLB и пятью регрессионными тестами; полная сборка требует отдельного завершения. После будущего обновления Chromium необходимо повторно сверить совместимость патча. Подробности и границы проверки — в LOCAL-STATUS.md.
