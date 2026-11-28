@@ -23,6 +23,10 @@ cd Exradrect
 
 Для выбора конкретного браузера или отдельного хранилища используйте `python -m exradrect --browser "C:\Chromium\chrome.exe" --data "C:\ExtradData"`. Если рядом с репозиторием собран собственный Chromium в `ExradrectBuild/chromium/src/out/Exradrect`, используйте `launch-compiled.cmd`. Для разработчиков ядра есть [инструкция по сборке](docs/CHROMIUM-BUILD.md).
 
+## Продолжить разработку
+
+Начните с [CONTRIBUTING.md](CONTRIBUTING.md). В нём есть первый запуск на тестовых данных, карта кода и путь от правки до pull request. [Архитектура](docs/ARCHITECTURE.md) описывает запуск профилей, хранение и применение прокси.
+
 ## Прокси
 
 В разделе **Прокси** можно вставить строку, импортировать список из TXT/CSV, проверить прокси и назначить его профилю. Поддерживаются HTTP, HTTPS, SOCKS4, SOCKS5 и адреса IPv4/IPv6. Для отдельной проверки из исходников откройте `check-proxy.cmd`.
