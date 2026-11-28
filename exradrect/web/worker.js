@@ -1,0 +1,1 @@
+onmessage=()=>postMessage({userAgent:navigator.userAgent,platform:navigator.platform,languages:navigator.languages,cpu:navigator.hardwareConcurrency,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone});

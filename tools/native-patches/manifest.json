@@ -1,0 +1,181 @@
+{
+  "format": 1,
+  "marker": "// Exradrect native persona v1",
+  "chromium_version": "MAJOR=159\nMINOR=0\nBUILD=8153\nPATCH=0\n",
+  "files": [
+    {
+      "path": "third_party/blink/common/device_memory/approximated_device_memory.cc",
+      "before_sha256": "2a3bd1c5250808355b6eea60fb13f15db565b8eba0a78f7fd0ea3ad718da4d8a",
+      "after_sha256": "2c3fa5e8a8e17a6e22be29c72bf764c6d8ddbbb966169369bdbc8882d7197569",
+      "accepted_before_sha256": [
+        "2c3fa5e8a8e17a6e22be29c72bf764c6d8ddbbb966169369bdbc8882d7197569"
+      ]
+    },
+    {
+      "path": "third_party/blink/renderer/modules/webgl/webgl_rendering_context_base.cc",
+      "before_sha256": "8addcbc148a053c0c521bf075f5efcb3eb32be88b23a8bc5e7d17f7ca049ae96",
+      "after_sha256": "04757676c262e350276bf1f8d4245bff682b358d85f49900d0efabf098c34da2",
+      "accepted_before_sha256": [
+        "04757676c262e350276bf1f8d4245bff682b358d85f49900d0efabf098c34da2"
+      ]
+    },
+    {
+      "path": "third_party/blink/renderer/modules/webgpu/gpu_adapter_info.cc",
+      "before_sha256": "b1407eaf37534105c6aec343297aba15cb8b97f28913ed3af58384f509a46969",
+      "after_sha256": "d39caf10430a6d9d73552d5fb7d74a5fae944792a63958fe4d478cdefe583dd8",
+      "accepted_before_sha256": [
+        "d39caf10430a6d9d73552d5fb7d74a5fae944792a63958fe4d478cdefe583dd8"
+      ]
+    },
+    {
+      "path": "content/browser/renderer_host/render_process_host_impl.cc",
+      "before_sha256": "700885252aad6d360e42025fba5758ac38d82a1d899928903c2783cab832a02f",
+      "after_sha256": "d970e65943e14742a16f5f3d699b5b756aab50e3bbeacf9bbfa469e10de3fc02",
+      "accepted_before_sha256": [
+        "1c1f7ecd1c4d010a3b75e77800cb90624442b7ca603ed922982185c538234ee5"
+      ]
+    },
+    {
+      "path": "third_party/blink/renderer/modules/speech/speech_synthesis.cc",
+      "before_sha256": "45010311b4a0f2cd53b58196deff36410ff58d22b2eeda7270ad13c1b0cd8aeb",
+      "after_sha256": "5eb61e1825f22246814595c9af15a6c888ab058fe78affd59658f8c01ba88b71",
+      "accepted_before_sha256": []
+    },
+    {
+      "path": "third_party/blink/renderer/modules/webaudio/offline_audio_context.cc",
+      "before_sha256": "c9307da9c70dfb38fcf72d7a487bf05e307079cb8aff5b75aa92c324302eface",
+      "after_sha256": "d14fb4498a331ed11547e5cec65be9b495028ea54049baa402bc695da3b79b80",
+      "accepted_before_sha256": []
+    },
+    {
+      "path": "third_party/blink/renderer/platform/fonts/font_cache.cc",
+      "before_sha256": "ad298561923efdea8d1ac359d8dd32d48277db115f53bcf83d8d89f8e12a06fc",
+      "after_sha256": "6468db9a26d62b3e55f1f18005f893e3f52e290c17280c259dcfd9d79cc213e4",
+      "accepted_before_sha256": []
+    },
+    {
+      "path": "third_party/blink/renderer/modules/font_access/font_access.cc",
+      "before_sha256": "203279ea03fcdbed64d51e221c101dc423d640fbb92b3eb7f767b80117b16bb8",
+      "after_sha256": "a41a296d94f1a50c962157c2374a53e0c99e431794bc004671386b97878762ef",
+      "accepted_before_sha256": []
+    },
+    {
+      "path": "third_party/blink/renderer/core/frame/navigator_concurrent_hardware.cc",
+      "before_sha256": "7b689c17f7007b7e342412cb27165111fe6b5db8672ac27b8b9fc1ea0f432928",
+      "after_sha256": "c2398c6dd2c30050a3f61160339aa054e6176d9fd46437186e93f802f5ffebc8",
+      "accepted_before_sha256": [
+        "c2398c6dd2c30050a3f61160339aa054e6176d9fd46437186e93f802f5ffebc8"
+      ]
+    },
+    {
+      "path": "components/embedder_support/user_agent_utils.cc",
+      "before_sha256": "b3eb390912deec66b1f56117e3164f25365938fc8b8748972b73403ecd5b1365",
+      "after_sha256": "321635c260fc80bc5e98c051eecaff310dfa23da385dc3baa4c71b4493b750d1",
+      "accepted_before_sha256": [
+        "321635c260fc80bc5e98c051eecaff310dfa23da385dc3baa4c71b4493b750d1"
+      ]
+    },
+    {
+      "path": "third_party/blink/renderer/platform/graphics/image_data_buffer.h",
+      "before_sha256": "f455ff8c96823cd78be57a5dc7208249b970c62e138606f4890d58da7eb7d8c6",
+      "after_sha256": "a94f48cf72a7cc5c80fb775d8bcff794b45e41f710625925bde565c2248fff3d",
+      "accepted_before_sha256": [
+        "a94f48cf72a7cc5c80fb775d8bcff794b45e41f710625925bde565c2248fff3d"
+      ]
+    },
+    {
+      "path": "third_party/blink/renderer/platform/graphics/image_data_buffer.cc",
+      "before_sha256": "2bfee82163ed7e1df2c032a8f55034b378f9223620c305e08d9180b78bb7ded0",
+      "after_sha256": "1c4770adf0dd1987c99b367e9ec971b202f0ca23737c204133d04c60a91f30f7",
+      "accepted_before_sha256": [
+        "1c4770adf0dd1987c99b367e9ec971b202f0ca23737c204133d04c60a91f30f7"
+      ]
+    },
+    {
+      "path": "third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.cc",
+      "before_sha256": "3be77bbea18d32f3186b4d479740c476a3930ba142886807de3f83401599d7ca",
+      "after_sha256": "3795d88fb11e3ded1f28b5938c2ef486e279a8645c9f8e6f90e19e78af1c2db0",
+      "accepted_before_sha256": [
+        "3795d88fb11e3ded1f28b5938c2ef486e279a8645c9f8e6f90e19e78af1c2db0"
+      ]
+    },
+    {
+      "path": "third_party/blink/renderer/core/html/canvas/canvas_async_blob_creator.cc",
+      "before_sha256": "6e82a27f0677419b18f29b40e8b7c4d65859adb93184431cb8ebb5e3444136a6",
+      "after_sha256": "2da498aa2e150fc4aa9bafdaba5d607d255a68b3b4c36a156c5df1f73aef2708",
+      "accepted_before_sha256": [
+        "2da498aa2e150fc4aa9bafdaba5d607d255a68b3b4c36a156c5df1f73aef2708"
+      ]
+    },
+    {
+      "path": "services/network/p2p/socket_udp.h",
+      "before_sha256": "9111f89549e33c21683ab7c3ba97cd5be6d7c40360cb76833d9a7a3ae040a288",
+      "after_sha256": "ccf9fe680dff4fcaaa1d198e96ffe0f20d5836d728e697e37f79f512900de97b",
+      "accepted_before_sha256": [
+        "ccf9fe680dff4fcaaa1d198e96ffe0f20d5836d728e697e37f79f512900de97b"
+      ]
+    },
+    {
+      "path": "services/network/p2p/socket_udp.cc",
+      "before_sha256": "0f0c3ed69b90007a69ede6ec2e34748f0faa4a4f8f3602a1a70bec87dbd44c54",
+      "after_sha256": "2b11f17456a14f4c2043a4fe9c125f8793a1bdc2e9ffc0d5cd469764869b40ec",
+      "accepted_before_sha256": [
+        "2b11f17456a14f4c2043a4fe9c125f8793a1bdc2e9ffc0d5cd469764869b40ec"
+      ]
+    },
+    {
+      "path": "content/browser/network_service_instance_impl.cc",
+      "before_sha256": "4c466adf9345183c69dfac4a5618a3e9ec878efd6bcda080070e946522705342",
+      "after_sha256": "9d5dc1d70e6018bdf4eca96b1ab1c0d1ca68fe8a9afb58733998f6adc5a9b6e3",
+      "accepted_before_sha256": [
+        "9d5dc1d70e6018bdf4eca96b1ab1c0d1ca68fe8a9afb58733998f6adc5a9b6e3"
+      ]
+    },
+    {
+      "path": "third_party/blink/renderer/modules/peerconnection/rtc_peer_connection.cc",
+      "before_sha256": "f90939310e101d1e85b79d4f537f7525201ff2268ce02429deeb2afac07373a1",
+      "after_sha256": "d051ada45418c57e824c3404b4635bc540bc771621bec659df257b0595fe21a9",
+      "accepted_before_sha256": [
+        "728b0bbdb97a8cf94586a8efffb8a9417645d4b384228a928b02b8ede6521cec"
+      ]
+    },
+    {
+      "path": "third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.cc",
+      "before_sha256": "d2f6bf2c59c94bd026bda1a5f682c1c37a6fd935eba34af92c9631c98470a23b",
+      "after_sha256": "9fb7cf4842c62e66b764a53a1d9b7c0f7e27996448c3a7bcee277c0691b2b098",
+      "accepted_before_sha256": [
+        "e63d433690b0601776d90149fffedc1de6cd6b463ba8ef57c788dd311a379f6d"
+      ]
+    },
+    {
+      "path": "third_party/blink/renderer/modules/peerconnection/rtc_ice_candidate.cc",
+      "before_sha256": "4a8a967602ac6d525ceb00487dae3e5e02ac0d0adcc6cfcea01b80a603a7cf1e",
+      "after_sha256": "87de1c1b8dc8e6dedbac69c2e89d88a4c64389d66bbd37af485ea9a300820ae7",
+      "accepted_before_sha256": []
+    },
+    {
+      "path": "third_party/blink/renderer/modules/peerconnection/rtc_session_description.cc",
+      "before_sha256": "930ce30b638a6a250876211610fc0d530dba7f1c992c852b951d02be3737bdfb",
+      "after_sha256": "a2d73831044efaef17cc908d895f7d011726d2fde2775172d359936238ae8896",
+      "accepted_before_sha256": []
+    },
+    {
+      "path": "third_party/blink/renderer/modules/peerconnection/rtc_stats_report.cc",
+      "before_sha256": "668caccc10aa1be677b0e8e153ef589e3dab949ea481bc96fecf860b56e4f259",
+      "after_sha256": "7b667e9dababe87b791ec1780cbdcff333b4f44fbca50977ea21ae43b99f6be8",
+      "accepted_before_sha256": []
+    },
+    {
+      "path": "third_party/blink/renderer/modules/peerconnection/rtc_session_description_request_promise_impl.cc",
+      "before_sha256": "df91590a202c2adf2f97ec95830734e547aadefd0a34b5edc51fa59ae99b9407",
+      "after_sha256": "eb9df27279e8788b95972ee2c08eea17eb23495c415332547c3994c7f5af9554",
+      "accepted_before_sha256": []
+    },
+    {
+      "path": "third_party/blink/renderer/modules/peerconnection/rtc_session_description_request_impl.cc",
+      "before_sha256": "9af93a215efb37c112fb536ff9f412e7f547b567558a863a6268f1db881a7f10",
+      "after_sha256": "2e26431ef053b2508be330a5a7c1f0b900cef1fe5ac99f0dc7bc94d03dacf3be",
+      "accepted_before_sha256": []
+    }
+  ]
+}

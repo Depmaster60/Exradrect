@@ -1,0 +1,53 @@
+"""Synthetic constrained presets, not a database of captured real devices."""
+import re
+import secrets
+
+
+PROFILE_HARDWARE = (
+    ('amd_radeon_610m', 8, 8),
+    ('amd_radeon_680m', 20, 8),
+    ('amd_radeon_890m', 20, 4),
+    ('amd_rx6400', 12, 8),
+)
+
+
+def random_environment(version,native=False,*,emulate_screen=False,emulate_gpu=False):
+    match=re.fullmatch(r'(\d+)\.\d+\.\d+\.\d+',version or '')
+    if not match: raise ValueError('Сначала выберите ядро Chromium с определяемой версией.')
+    environment={'identity':{'platform':secrets.choice(['Windows 10','Windows 11']),
+        'browser_major':int(match[1]),'seed':secrets.token_hex(16)},
+        'cpu':secrets.choice([4,8,12,16]),'timezone_mode':'proxy','geolocation_mode':'proxy','languages_mode':'proxy',
+        'dnt':secrets.choice([True,False])}
+    # Normal window/display metrics are the default. Explicit QA emulation
+    # remains available; choosing an arbitrary DPR is not device emulation.
+    if emulate_screen:
+        width,height,scale=secrets.choice([(1366,768,1),(1920,1080,1),(1920,1080,1.25),(2560,1440,1)])
+        environment['screen']={'width':width,'height':height,'scale':scale}
+    if native:
+        environment['device_memory']=secrets.choice([4,8])
+    if native and emulate_gpu:
+        gpu, cpu, memory = secrets.choice(PROFILE_HARDWARE)
+        environment.update(gpu=gpu, device_memory=memory, cpu=cpu)
+        environment.pop('dnt')
+    return environment
+
+
+def user_agent(identity):
+    return ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+            f'(KHTML, like Gecko) Chrome/{identity["browser_major"]}.0.0.0 Safari/537.36')
+
+
+def ua_override(environment,browser_info):
+    identity=environment.get('identity')
+    if not identity: return None
+    match=re.search(r'/(\d+\.\d+\.\d+\.\d+)',browser_info.get('product',''))
+    if not match or int(match[1].split('.')[0])!=identity['browser_major']:
+        raise ValueError('Версия ядра изменилась. Создайте новый отпечаток для текущего Chromium.')
+    full=match[1]; major=full.split('.')[0]
+    params={'userAgent':user_agent(identity),'platform':'Win32','userAgentMetadata':{
+        'brands':[{'brand':'Chromium','version':major},{'brand':'Not_A Brand','version':'99'}],
+        'fullVersionList':[{'brand':'Chromium','version':full},{'brand':'Not_A Brand','version':'99.0.0.0'}],
+        'platform':'Windows','platformVersion':'10.0.0' if identity['platform']=='Windows 10' else '15.0.0',
+        'architecture':'x86','bitness':'64','model':'','mobile':False,'wow64':False,'formFactors':['Desktop']}}
+    if environment.get('languages'):params['acceptLanguage']=','.join(environment['languages'])
+    return params

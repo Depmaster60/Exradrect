@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Exradrect — проверка отпечатка</title>
+<style>
+body{font:15px system-ui;background:#f5f7fb;color:#24314a;margin:0;padding:32px}main{max-width:1100px;margin:auto}h1{margin:0 0 8px}p{color:#617189;line-height:1.6}.card{background:white;border:1px solid #e2e8f0;border-radius:14px;padding:24px;margin:20px 0}table{border-collapse:collapse;width:100%;table-layout:fixed}td,th{padding:12px;text-align:left;border-bottom:1px solid #edf0f5;overflow-wrap:anywhere}.ok{color:#18804d}.bad{color:#c54840}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px Consolas,monospace}button{border:0;border-radius:7px;background:#1875e5;color:white;padding:11px 18px;cursor:pointer}summary{cursor:pointer;color:#1875e5}small{color:#75849b}</style>
+<main><h1>Фактический отпечаток профиля</h1><p>Сравнение сохранённых настроек с тем, что сообщает браузер. Эта страница не оценивает незаметность или прохождение проверок сайтов.</p>
+<button onclick="location.reload()">Обновить значения</button> <button onclick="checkGeo()">Проверить геолокацию</button>
+<section class="card"><h2>Настройки и результат</h2><table><thead><tr><th>Параметр</th><th>Запрошено</th><th>Наблюдается</th><th>Проверка</th></tr></thead><tbody id="rows"></tbody></table></section>
+<section class="card"><h2>Контексты страницы</h2><p>В упрощённом режиме автоматически проверяется только текущая страница. Worker и iframe не запускаются.</p><pre id="contexts">Читаем значения…</pre></section>
+<section class="card"><details><summary>UA, Client Hints, графика и полный отчёт</summary><pre id="details"></pre></details></section>
+<section class="card"><h2>Аудио, голоса, шрифты и устройства</h2><p>Офлайн-аудио не воспроизводится. Камера и микрофон автоматически не запрашиваются.</p><button onclick="checkPrivacy()">Проверить API приватности</button><pre id="privacy">Проверка ещё не запускалась</pre></section>
+<small>Локальная страница. Данные никуда не отправляются. Проверяется результат настроек; пиксели GPU, аудио и шрифты остаются реальными.</small></main>
+<script src="privacy-probe.js"></script>
+<script>
+const snapshot=()=>{const now=new Date();return {origin:location.origin,language:navigator.language,languages:[...navigator.languages],locale:Intl.DateTimeFormat().resolvedOptions().locale,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,clock:{epoch_ms:now.getTime(),utc:now.toISOString(),local:now.toString(),offset_minutes:now.getTimezoneOffset(),date_local:now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0')+' '+[now.getHours(),now.getMinutes(),now.getSeconds()].map(value=>String(value).padStart(2,'0')).join(':'),intl_local:new Intl.DateTimeFormat('en-GB',{dateStyle:'short',timeStyle:'medium'}).format(now)},cpu:navigator.hardwareConcurrency,memory:navigator.deviceMemory??null,dnt:navigator.doNotTrack??null,screen:typeof screen==='undefined'?null:{width:screen.width,height:screen.height,scale:devicePixelRatio},ua:navigator.userAgent}};
+
+let expected={};try{let text=location.hash.slice(1).replace(/-/g,'+').replace(/_/g,'/');expected=JSON.parse(atob(text))}catch{}
+const observed=snapshot(),report={observed,expected,coverage:'page/iframe emulation; workers not guaranteed'};
+function row(label,want,actual){let tr=document.createElement('tr');for(const text of [label,want===undefined?'Штатное':JSON.stringify(want),JSON.stringify(actual),want===undefined?'—':JSON.stringify(want)===JSON.stringify(actual)?'Совпадает':'Отличается']){let td=document.createElement('td');td.textContent=text;tr.append(td)}tr.lastChild.className=want===undefined?'':JSON.stringify(want)===JSON.stringify(actual)?'ok':'bad';document.querySelector('#rows').append(tr)}
+row('Языки',expected.languages,observed.languages);row('Часовой пояс',expected.timezone,observed.timezone);row('Потоки CPU',expected.cpu,observed.cpu);row('Экран и DPR',expected.screen,observed.screen);
+if(expected.timezone){try{
+const ipTime=new Intl.DateTimeFormat('en-GB',{timeZone:expected.timezone,dateStyle:'short',timeStyle:'medium'}).format(new Date(observed.clock.epoch_ms));
+row('Время JavaScript в выбранном поясе',ipTime,observed.clock.intl_local);
+const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:expected.timezone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(new Date(observed.clock.epoch_ms)).map(part=>[part.type,part.value]));
+row('Date: местное время',parts.year+'-'+parts.month+'-'+parts.day+' '+parts.hour+':'+parts.minute+':'+parts.second,observed.clock.date_local);
+}catch(error){row('Время JavaScript в выбранном поясе',expected.timezone,'Не удалось проверить')}}
+row('Смещение UTC, минуты',undefined,observed.clock.offset_minutes);
+row('Intl locale',undefined,observed.locale);
+row('Память, ГБ',expected.device_memory,observed.memory);row('Do Not Track',expected.dnt===undefined?undefined:expected.dnt?'1':null,observed.dnt);
+if(expected.identity)row('UserAgent','Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/'+expected.identity.browser_major+'.0.0.0 Safari/537.36',observed.ua);
+function checkGeo(){navigator.geolocation.getCurrentPosition(position=>{report.geolocation={latitude:position.coords.latitude,longitude:position.coords.longitude,accuracy:position.coords.accuracy};render()},error=>{report.geolocation='Не получена: '+error.code;render()})}
+async function checkPrivacy(){const box=document.querySelector('#privacy');box.textContent='Читаем API…';try{report.privacy=await exradrectPrivacyProbe();box.textContent=JSON.stringify(report.privacy,null,2);render()}catch(error){box.textContent='Ошибка: '+String(error)}}
+function render(){document.querySelector('#contexts').textContent=JSON.stringify({page:observed,iframe:report.iframe||'ожидание',worker:report.worker||'ожидание'},null,2);document.querySelector('#details').textContent=JSON.stringify(report,null,2)}render();
+report.iframe='Отключён в упрощённом режиме';report.worker='Отключён в упрощённом режиме';render();
+async function extras(){
+try{report.clientHints=navigator.userAgentData?await navigator.userAgentData.getHighEntropyValues(['architecture','bitness','model','platformVersion','fullVersionList']):null}catch{report.clientHints='Недоступны'}
+try{const canvas=document.createElement('canvas'),gl=canvas.getContext('webgl');if(gl){const ext=gl.getExtension('WEBGL_debug_renderer_info');report.webgl={vendor:gl.getParameter(ext?ext.UNMASKED_VENDOR_WEBGL:gl.VENDOR),renderer:gl.getParameter(ext?ext.UNMASKED_RENDERER_WEBGL:gl.RENDERER)}}}catch{report.webgl='Недоступен'}
+try{const adapter=await navigator.gpu?.requestAdapter();report.webgpu=adapter?{vendor:adapter.info?.vendor,architecture:adapter.info?.architecture,device:adapter.info?.device,description:adapter.info?.description}:null}catch{report.webgpu='Недоступен'}
+if(expected._gpu_info){const g=expected._gpu_info;row('WebGL vendor',g.vendor,report.webgl?.vendor);row('WebGL renderer',g.renderer,report.webgl?.renderer);row('WebGPU vendor',g.webgpu_vendor,report.webgpu?.vendor);row('WebGPU description',g.description,report.webgpu?.description)}
+report.voices=typeof speechSynthesis==='undefined'?[]:speechSynthesis.getVoices().map(v=>({name:v.name,lang:v.lang}));render();document.title='Exradrect — отпечаток прочитан'}extras();
+</script></html>
