@@ -35,7 +35,7 @@ def summary_rows(pid,cfg,environment,observation=None):
         ('Процессор',str(cpu)+' потоков'+(' · запрошено' if 'cpu' in env else ' · измерено') if cpu else 'Реальный · ещё не измерен'),
         ('Архитектура CPU','x86-64 · эмуляция UA-CH' if identity else 'Реальная'),
         ('Память',str(env['device_memory'])+' ГБ · настройка ядра' if 'device_memory' in env else str(memory)+' ГБ · реальная' if memory is not None else 'Реальная · ещё не измерена'),
-        ('MAC-адрес','Подмена не реализована'),('Имя устройства','Подмена не реализована'),('Аудио','Offline: шум по seed · настройка ядра' if env.get('audio_noise') else 'Реальное'),
+        ('MAC-адрес',cfg.get('mac_address') or 'Выключено'),('Имя устройства',cfg.get('device_name') or 'Выключено'),('Аудио','Offline: шум по seed · настройка ядра' if env.get('audio_noise') else 'Реальное'),
         ('Экран',f"{screen['width']} × {screen['height']} · DPR {screen['scale']}" if screen else 'Реальный'),
         ('Медиа / камера','Синтетические тестовые устройства' if env.get('media')=='synthetic' else 'Реальные · без подмены'),
         ('Voices','Один установленный голос · '+env['voice_language'] if 'voice_language' in env else 'Реальные'),

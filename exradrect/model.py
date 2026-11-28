@@ -5,7 +5,7 @@ import uuid
 from urllib.parse import urlsplit
 
 DEFAULT = {'schema': 1, 'name': 'Новый профиль', 'description': '', 'tags': [],
-           'folder': '', 'label': '', 'environment': {}, 'proxy': None,
+           'folder': '', 'label': '', 'device_name': '', 'mac_address': '', 'environment': {}, 'proxy': None,
            'start_pages': ['https://www.google.com/'], 'extensions': [], 'storage': 'local'}
 
 
@@ -24,6 +24,16 @@ def validate(value):
     for field, limit in [('name', 120), ('description', 2000), ('folder', 120), ('label', 80)]:
         if not isinstance(cfg[field], str) or len(cfg[field]) > limit or '\x00' in cfg[field]:
             raise ValueError('Некорректное текстовое поле: ' + field)
+    name = cfg['device_name']
+    if not isinstance(name, str) or len(name) > 63 or (name and not name.isprintable()):
+        raise ValueError('Имя устройства: до 63 печатных символов.')
+    address = cfg['mac_address']
+    if not isinstance(address, str) or (address and not re.fullmatch(
+            r'(?:[0-9a-fA-F]{12}|[0-9a-fA-F]{2}([:-])[0-9a-fA-F]{2}(?:\1[0-9a-fA-F]{2}){4})', address)):
+        raise ValueError('Введите шесть пар шестнадцатеричных цифр, например 02:1A:2B:3C:4D:5E.')
+    if address:
+        digits = address.replace('-', '').replace(':', '').upper()
+        cfg['mac_address'] = ':'.join(digits[i:i+2] for i in range(0,12,2))
     if not cfg['name'].strip():
         raise ValueError('Укажите название.')
     if not isinstance(cfg['tags'], list) or len(cfg['tags']) > 30 or any(

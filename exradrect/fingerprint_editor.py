@@ -97,7 +97,7 @@ def open_editor(app):
     body=row(form,'Браузер');tk.Label(body,text='◉  Extrad',bg=p.inset,fg=p.accent,font=('Segoe UI',11),padx=14,pady=8,relief='solid',bd=1).pack(anchor='w')
     note(body,'Ядро Chromium '+version+' · проверено возможностей: '+str(len(caps)))
     body=row(form,'Система')
-    segment(body,platform,[('Штатная','Реальная'),('Windows 10','⊞ 10'),('Windows 11','⊞ 11'),('macOS','macOS','Полная эмуляция macOS не реализована.'),('Linux','Linux','Полная эмуляция Linux не реализована.'),('Android','Android','Полная эмуляция Android не реализована.'),('iOS','iOS','Эмуляция iOS не реализована.')])
+    segment(body,platform,[('Windows 10','Windows 10'),('Windows 11','Windows 11')])
     body=row(form,'User Agent');agentrow=tk.Frame(body,bg=p.surface);agentrow.pack(fill='x')
     ttk.Entry(agentrow,textvariable=ua,state='readonly',style='FpLight.TEntry').pack(side='left',fill='x',expand=True)
     def copy_ua():w.clipboard_clear();w.clipboard_append(ua.get())
@@ -172,8 +172,20 @@ def open_editor(app):
     cpu=var('cpu',str(env.get('cpu',4)));fields['cpu']=cpu;cpu_combo=combo(panel,cpu,[str(n) for n in (2,4,6,8,12,16,24,32)])
     body=row(form,'RAM');segment(body,memory_mode,[(False,'Реальная'),(True,'Настроить')]);panel=details(body,memory_mode,True)
     memory=var('memory',str(env.get('device_memory',8)));fields['memory']=memory;memory_combo=combo(panel,memory,['2','4','8','16','32'])
-    for title,explanation in [('Имя устройства','Изменение системного имени не реализовано.'),('MAC-адрес','Изменение MAC-адреса не реализовано; обычные сайты не получают MAC через стандартный браузерный API.')]:
-        body=row(form,title);item=var('unsupported_'+title,'real');segment(body,item,[('real','Реальный'),('custom','Настроить',explanation)])
+    device_modes = {}
+    device_values = {}
+    for key, title, hint in (
+        ('device_name', 'Имя устройства', 'Имя в карточке профиля, например WORKSTATION-01.'),
+        ('mac_address', 'MAC-адрес', 'Адрес в карточке профиля, например 02:1A:2B:3C:4D:5E.'),
+    ):
+        body = row(form, title)
+        value = cfg.get(key, '')
+        mode = var(key + '_manual', bool(value), True)
+        device_modes[key] = mode
+        segment(body, mode, [(False, 'Выключено'), (True, 'Вручную')])
+        panel = details(body, mode, True)
+        entry(panel, key, value, device_values)
+        note(panel, hint)
     body=row(form,'Do Not Track');segment(body,dnt,[('default','По умолчанию'),('on','Включить'),('off','Выключить')])
     body=row(form,'Защита от сканирования портов');item=var('ports','system')
     segment(body,item,[('system','Системная'),('on','Включить','Отдельный фильтр портов не реализован.'),('off','Выключить','Отдельный фильтр портов не реализован.')]);note(body,'Отдельный список портов пока не настраивается.')
@@ -252,6 +264,11 @@ def open_editor(app):
     def draft():
         current=json.loads(app.store.get(pid)['config'])
         for key,item in meta.items():current[key]=[v.strip() for v in item.get().split(',') if v.strip()] if key=='tags' else item.get()
+        for key, mode in device_modes.items():
+            original = cfg.get(key, '')
+            value = device_values[key].get().strip() if mode.get() else ''
+            if value != original:
+                current[key] = value
         return current
     def render(*_):
         if bulk[0] or not w.winfo_exists():return
@@ -269,6 +286,9 @@ def open_editor(app):
         from .environment import validate_environment
         data=validate_environment(collect());current=json.loads(app.store.get(pid)['config'])
         if current['environment']!=env:raise ValueError('Отпечаток изменён в другом окне. Откройте редактор заново.')
+        for key, title in (('device_name', 'имя устройства'), ('mac_address', 'MAC-адрес')):
+            if device_modes[key].get() and not device_values[key].get().strip():
+                raise ValueError('Введите ' + title + ' или выберите «Выключено».')
         updated=draft()
         for key in meta:
             original=', '.join(cfg[key]) if key=='tags' else cfg[key]
@@ -285,6 +305,8 @@ def open_editor(app):
     seen=set()
     for item in variables:
         if str(item) not in seen:item.trace_add('write',edited);seen.add(str(item))
+    for item in (*device_modes.values(), *device_values.values()):
+        item.trace_add('write', render)
     def arguments_edited(_):
         if arguments.edit_modified():
             arguments.edit_modified(False);edited(str(arguments))
