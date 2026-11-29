@@ -27,6 +27,9 @@ python -m exradrect --data ".runtime-data/dev"
 | Создание и изменение профилей | [service.py](exradrect/service.py), [model.py](exradrect/model.py), [store.py](exradrect/store.py) |
 | Запуск и остановка | [lifecycle.py](exradrect/lifecycle.py), [startup.py](exradrect/startup.py), [environment_runtime.py](exradrect/environment_runtime.py) |
 | Импорт, проверка и применение прокси | [proxy_files.py](exradrect/proxy_files.py), [proxy_check.py](exradrect/proxy_check.py), [proxy_library_ui.py](exradrect/proxy_library_ui.py), [proxy_relay.py](exradrect/proxy_relay.py) |
+| Настройки, сохранение и очередь | [preferences_ui.py](exradrect/preferences_ui.py), [manager_settings.py](exradrect/manager_settings.py), [manager_runtime.py](exradrect/manager_runtime.py) |
+| DNS и доменные правила | [profile_resolver.py](exradrect/profile_resolver.py), [site_activity.py](exradrect/site_activity.py) |
+| Архивы настроек, API и интеграция с Windows | [portable_settings.py](exradrect/portable_settings.py), [local_api.py](exradrect/local_api.py), [windows_settings.py](exradrect/windows_settings.py) |
 | Переводы | [localization.py](exradrect/localization.py), [en.json](exradrect/locales/en.json) |
 | Сборка и публикация | [package_windows.py](tools/package_windows.py), [windows.yml](.github/workflows/windows.yml) |
 
@@ -36,6 +39,8 @@ python -m exradrect --data ".runtime-data/dev"
 python tools/build.py
 python -m unittest discover -v
 python -m tests.ui_proxy_quick_smoke
+python -m tests.ui_manager_settings_smoke
+python -m tests.manager_browser_checks
 python -m tests.browser_checks --profiles 2
 git diff --check
 ```

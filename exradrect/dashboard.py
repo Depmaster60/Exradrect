@@ -9,10 +9,13 @@ from .ui_components import center_dialog, dialog_heading
 
 
 class App(WorkspaceShell, Base):
-    def launch_profile(self,pid,*,extensions=False):
+    def launch_profile(self,pid,*,extensions=False,open_url=None,browser_page=None):
         options = {'extensions':True} if extensions else {}
+        if open_url is not None:options['open_url']=open_url
+        if browser_page is not None:options['browser_page']=browser_page
         from .proxy_geo import needs_timezone_lookup,profile_proxy,resolve_connection_geo
         cfg_text=self.store.get(pid)['config'];cfg=json.loads(cfg_text)
+        if not self.manager.before_launch(pid,cfg):return
         if not needs_timezone_lookup(cfg):return self.life.start(pid,**options)
         self.life.idle(pid)
         pending=getattr(self,'_geo_launches',None)
@@ -39,11 +42,14 @@ class App(WorkspaceShell, Base):
         self.root.after(75,poll)
 
     def launch(self):
-        for pid in self.selected():self.launch_profile(pid)
+        ids=self.selected()
+        if len(ids)==1:return self.launch_profile(ids[0])
+        self.manager.enqueue(ids)
 
     def stop(self):
         pending=getattr(self,'_geo_launches',{})
         for pid in self.selected():
+            if self.manager.cancel(pid):continue
             if pid in pending:pending.pop(pid,None)
             else:self.life.stop(pid)
         self.message.set('Ожидания запуска отменены; работающим профилям отправлено закрытие.')

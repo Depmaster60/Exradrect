@@ -6,7 +6,8 @@ from urllib.parse import urlsplit
 
 DEFAULT = {'schema': 1, 'name': 'Новый профиль', 'description': '', 'tags': [],
            'folder': '', 'label': '', 'device_name': '', 'mac_address': '', 'environment': {}, 'proxy': None,
-           'start_pages': ['https://www.google.com/'], 'extensions': [], 'storage': 'local'}
+           'start_pages': ['https://www.google.com/'], 'extensions': [], 'storage': 'local',
+           'dns_server':'','blocked_domains':[]}
 
 
 def validate(value):
@@ -19,6 +20,11 @@ def validate(value):
         raise ValueError('Неизвестные поля конфигурации.')
     cfg = json.loads(json.dumps(DEFAULT))
     cfg.update(value)
+    from .profile_resolver import server_url
+    from .manager_settings import domain_list
+    cfg['dns_server']=server_url(cfg['dns_server'])
+    if not isinstance(cfg['blocked_domains'],list):raise ValueError('Некорректный список доменов.')
+    cfg['blocked_domains']=list(domain_list(cfg['blocked_domains']))
     if type(cfg['schema']) is not int or cfg['schema'] != 1:
         raise ValueError('Неподдерживаемая версия конфигурации.')
     for field, limit in [('name', 120), ('description', 2000), ('folder', 120), ('label', 80)]:
@@ -94,14 +100,15 @@ def browser_arguments(directory, cfg, relay_proxy=None, webrtc_udp_port=None):
     args = ['--user-data-dir=' + str(directory), '--no-first-run', '--no-default-browser-check',
             '--disable-background-mode', '--disable-quic',
             '--force-webrtc-ip-handling-policy='+('default' if env.get('webrtc')=='real' else 'disable_non_proxied_udp')]
-    if cfg['proxy']:
-        proxy=cfg['proxy']
-        if proxy['auth']=='managed' or proxy['scheme'] in ('https','socks4'):
-            if relay_proxy is None: raise ValueError('Для HTTPS-прокси или прокси с авторизацией требуется работающий локальный адаптер.')
-            validate({'proxy':relay_proxy})
-            if relay_proxy['host']!='127.0.0.1' or relay_proxy['scheme']!='socks5' or relay_proxy['auth']!='none':
-                raise ValueError('Некорректный локальный адаптер прокси.')
-            proxy=relay_proxy
+    proxy=cfg['proxy']
+    if relay_proxy is not None:
+        validate({'proxy':relay_proxy})
+        if relay_proxy['host']!='127.0.0.1' or relay_proxy['scheme']!='socks5' or relay_proxy['auth']!='none':
+            raise ValueError('Некорректный локальный адаптер прокси.')
+        proxy=relay_proxy
+    elif proxy and (proxy['auth']=='managed' or proxy['scheme'] in ('https','socks4')):
+        raise ValueError('Для HTTPS-прокси или прокси с авторизацией требуется работающий локальный адаптер.')
+    if proxy:
         args += ['--proxy-server=' + proxy_uri(proxy), '--proxy-bypass-list=<-loopback>']
     else:
         args += ['--no-proxy-server']

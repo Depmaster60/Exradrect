@@ -20,15 +20,16 @@ _SIZES = (16, 20, 24, 32)
 
 def _paint(root, key, image):
     name, size, inverse = key
-    white = root._ui_dark != inverse
+    white = getattr(root, '_ui_primary_light', not root._ui_dark) if inverse else root._ui_dark
     x = _GLYPHS.index(name) * 32
     y = (_SIZES.index(size) + (4 if white else 0)) * 32
     root.tk.call(str(image), 'copy', str(root._ui_atlas), '-from', x, y, x + size, y + size,
                  '-compositingrule', 'set')
 
 
-def theme_icons(root, dark):
+def theme_icons(root, dark, primary_light=None):
     root._ui_dark = dark
+    root._ui_primary_light = not dark if primary_light is None else primary_light
     for key, image in getattr(root, '_ui_images', {}).items():
         _paint(root, key, image)
 

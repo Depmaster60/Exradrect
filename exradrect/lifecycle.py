@@ -13,6 +13,7 @@ class Lifecycle:
         self.controllers = {}
         self.relays = {}
         self.udp_gateways = {}
+        self.site_activity = None
 
     def reconcile(self):
         rows = self.scan()  # Fail closed if inventory is unavailable.
@@ -54,7 +55,7 @@ class Lifecycle:
             raise ValueError('Сначала закройте профиль или подтвердите восстановление.')
         return p
 
-    def start(self, pid, *, geo_result=None, expected_config=None, extensions=False):
+    def start(self, pid, *, geo_result=None, expected_config=None, extensions=False, open_url=None, browser_page=None):
         p = self.idle(pid)
         if expected_config is not None and p['config']!=expected_config:raise ValueError('Настройки изменились во время определения GeoIP. Повторите запуск.')
         if p['trashed']:
@@ -88,14 +89,25 @@ class Lifecycle:
                 except (OSError,ProxyFailure,ValueError) as error:
                     raise ValueError(udp_error_text(error)) from None
                 gateway=WebRtcUdpGateway(upstream)
-            if cfg['proxy'] and (cfg['proxy']['auth']=='managed' or cfg['proxy']['scheme'] in ('https','socks4')):
+            if open_url:
+                from .model import validate
+                cfg['start_pages']=validate({'start_pages':[open_url]})['start_pages']
+            monitor=self.site_activity
+            dns=cfg.get('dns_server') or (monitor.default_dns if monitor else '')
+            if (monitor is not None and monitor.active) or dns or cfg.get('blocked_domains'):
+                from .proxy_relay import AuthProxyRelay
+                relay=AuthProxyRelay(profile_proxy(self.store,pid,cfg['proxy']) if cfg['proxy'] else None,
+                                     activity=monitor,profile=pid,blocked=cfg.get('blocked_domains',()),dns=dns)
+            elif cfg['proxy'] and (cfg['proxy']['auth']=='managed' or cfg['proxy']['scheme'] in ('https','socks4')):
                 from .proxy_relay import AuthProxyRelay
                 relay=AuthProxyRelay(profile_proxy(self.store,pid,cfg['proxy']))
             args=browser_arguments(directory,cfg,relay.endpoint if relay else None,gateway.port if gateway else None)
             pages = cfg['start_pages']
-            if extensions:
-                args = args[:-len(pages)]+['chrome://extensions/']
-                pages = ['chrome://extensions/']
+            if extensions or browser_page:
+                from .browser_pages import PAGES
+                destination='chrome://extensions/' if extensions else PAGES[browser_page]
+                args=args[:-len(pages)]+[destination]
+                pages=[destination]
             prepare_languages(directory,cfg['environment'])
             prepare_webrtc_policy(directory,cfg['environment'])
             self.store.state(pid,'starting',[],False); starting=True

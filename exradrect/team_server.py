@@ -2,6 +2,7 @@
 import argparse
 import json
 import socket
+import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from .team_store import TeamError, TeamStore
@@ -79,6 +80,23 @@ def make_server(database, port=18744):
     server = HTTPServer(('127.0.0.1', port), Handler)
     server.database = str(database)
     return server
+
+
+class ManagedServer:
+    """Loopback service owned and stopped by the desktop manager."""
+    def __init__(self,database,port=18744):
+        self.server=make_server(database,port)
+        self.thread=None
+
+    def start(self):
+        self.thread=threading.Thread(target=self.server.serve_forever,kwargs={'poll_interval':.1},daemon=True,name='local-team')
+        self.thread.start()
+
+    def close(self):
+        if self.thread and self.thread.is_alive():
+            self.server.shutdown()
+            self.thread.join()
+        self.server.server_close()
 
 
 def main():

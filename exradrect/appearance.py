@@ -2,10 +2,10 @@
 from dataclasses import asdict, dataclass, replace
 import json
 import math
+import re
 import tkinter as tk
 from tkinter import ttk
 
-from .archives import atomic_write
 
 
 @dataclass
@@ -45,23 +45,27 @@ class Appearance:
     summary: bool = True
     accent: str = 'mono'
     language: str = 'ru'
+    zoom: int = 100
 
     @classmethod
     def load(cls, path):
         try:
-            data = json.loads(path.read_text(encoding='utf-8'))
+            if path.stat().st_size>4*1024*1024:return cls()
+            data = json.loads(path.read_text(encoding='utf-8-sig'))
             if not isinstance(data, dict):
                 return cls()
             accent = data.get('accent')
-            return cls('dark' if data.get('theme') == 'dark' else 'light',
+            return cls(data.get('theme') if data.get('theme') in ('dark','system') else 'light',
                        data.get('compact') is True, data.get('summary') is not False,
-                       accent if accent in ('mono','iris','ocean','berry') else 'mono',
-                       'en' if data.get('language')=='en' else 'ru')
+                       accent if accent in ('mono','iris','ocean','berry') or re.fullmatch(r'#[0-9a-fA-F]{6}',str(accent)) else 'mono',
+                       data.get('language') if data.get('language') in ('en','system') else 'ru',
+                       data.get('zoom') if data.get('zoom') in (80,90,100,110,125,150) else 100)
         except (ValueError, OSError):
             return cls()
 
     def save(self, path):
-        atomic_write(path, json.dumps(asdict(self), indent=2).encode())
+        from .manager_settings import ManagerSettings
+        ManagerSettings.load(path).save(path,self)
 
 
 def palette(widget):
@@ -96,8 +100,18 @@ def rounded_buttons(root, style, name, normal, hover, disabled):
 
 
 def apply_theme(root, appearance):
-    target = DARK if appearance.theme == 'dark' else LIGHT
-    if appearance.accent != 'mono':
+    from .windows_settings import dark_mode
+    dark = dark_mode() if appearance.theme=='system' else appearance.theme=='dark'
+    target = DARK if dark else LIGHT
+    if not hasattr(root,'_original_scaling'):
+        root._original_scaling = float(root.tk.call('tk','scaling'))
+    root.tk.call('tk','scaling',root._original_scaling*appearance.zoom/100)
+    if appearance.accent.startswith('#'):
+        color=appearance.accent
+        rgb=[int(color[i:i+2],16)/255 for i in (1,3,5)]
+        lum=sum(weight*(v/12.92 if v<=0.04045 else ((v+.055)/1.055)**2.4) for weight,v in zip((.2126,.7152,.0722),rgb))
+        target=replace(target,accent=color,hover=color,on_accent='#101010' if lum>.18 else '#ffffff')
+    elif appearance.accent != 'mono':
         pairs = {
             ('iris','light'): ('#6641bd','#53339f','#e7defb'),
             ('iris','dark'): ('#b696ff','#caafff','#443557'),
@@ -106,7 +120,7 @@ def apply_theme(root, appearance):
             ('berry','light'): ('#994571','#7e325c','#f6e0ec'),
             ('berry','dark'): ('#f2a8cd','#fac4de','#4d3144'),
         }
-        accent, hover, selection = pairs[appearance.accent,appearance.theme]
+        accent, hover, selection = pairs[appearance.accent,'dark' if dark else 'light']
         target = replace(target, accent=accent, hover=hover, selected=selection)
     p = palette(root)
     previous = asdict(p)
@@ -115,13 +129,30 @@ def apply_theme(root, appearance):
     else:
         vars(p).update(asdict(target))
     from .ui_components import theme_icons
-    theme_icons(root, appearance.theme == 'dark')
+    theme_icons(root, dark, p.on_accent == '#ffffff')
     style = ttk.Style(root)
     if style.theme_use() != 'clam':
         style.theme_use('clam')
     style.configure('.', background=p.surface, foreground=p.ink, font=('Segoe UI',10),
                     bordercolor=p.line, lightcolor=p.surface, darkcolor=p.line,
                     troughcolor=p.panel, selectbackground=p.selected, selectforeground=p.ink)
+    style.configure('Settings.TNotebook',tabposition='wn',tabmargins=(0,0,10,0),borderwidth=0)
+    tab='Settings.TNotebook.Tab'
+    if not hasattr(root,'_settings_tab_tiles'):
+        root._settings_tab_tiles=[tk.PhotoImage(master=root,width=12,height=12) for _ in range(3)]
+        idle,chosen,over=root._settings_tab_tiles
+        style.element_create('SettingsTab.surface','image',idle,('selected',chosen),('active',over),
+                             border=(4,1,1,1),sticky='nsew')
+    for tile,color in zip(root._settings_tab_tiles,(p.surface,p.selected,p.inset)):
+        tile.put(color,to=(0,0,12,12))
+    root._settings_tab_tiles[1].put(p.accent,to=(0,0,3,12))
+    style.layout(tab,[('SettingsTab.surface',{'sticky':'nsew','children':[
+        ('Notebook.padding',{'sticky':'nsew','children':[('Notebook.label',{'sticky':'w'})]})]})])
+    style.configure(tab,width=15,anchor='w',padding=(10,7),borderwidth=0,background=p.surface,
+                    foreground=p.muted,focuscolor=p.selected)
+    style.map(tab,background=[('selected',p.selected),('active',p.inset)],
+              foreground=[('disabled',p.muted),('selected',p.ink),('active',p.ink)],
+              expand=[('selected',(0,0,0,0))])
     style.configure('PageTitle.TLabel', font=('Segoe UI Semibold',16))
     style.configure('Section.TLabel', font=('Segoe UI Semibold',11))
     style.configure('Muted.TLabel', foreground=p.muted, font=('Segoe UI',9))
@@ -169,7 +200,7 @@ def apply_theme(root, appearance):
         style.map(name, fieldbackground=[('readonly',p.panel),('disabled',p.inset)],
                   foreground=[('readonly',p.ink),('disabled',p.muted)])
     style.configure('Treeview', background=p.surface, fieldbackground=p.surface, foreground=p.ink,
-                    rowheight=33 if appearance.compact else 42, borderwidth=0, relief='flat')
+                    rowheight=round((33 if appearance.compact else 42)*appearance.zoom/100), borderwidth=0, relief='flat')
     style.configure('Treeview.Heading', background=p.inset, foreground=p.muted, borderwidth=0,
                     padding=(6,7 if appearance.compact else 9), font=('Segoe UI Semibold',9))
     style.layout('Treeview',[('Treeview.treearea', {'sticky':'nswe'})])

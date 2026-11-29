@@ -102,6 +102,9 @@ class App:
             result=fn(); self.refresh(); return result
         except Exception as e:
             tr=getattr(self,'tr',str)
+            if hasattr(self,'manager'):
+                from .ui_sound import play
+                play(self.manager.options,'error')
             messagebox.showerror(tr('Операция не выполнена'),tr(str(e)),parent=self.root)
 
     def selected(self):
@@ -136,6 +139,10 @@ class App:
             self.life.reconcile(); self.refresh()
         except Exception:
             self.message.set('Проверка процессов недоступна. Запуск и операции с данными заблокированы.')
+        else:
+            if hasattr(self,'manager'):
+                try:self.manager.tick()
+                except Exception as error:self.message.set(str(error))
         self._poll_after=self.root.after(5000,self.poll)
 
     def editor(self, pid=None):
@@ -191,19 +198,47 @@ class App:
                                 command=lambda field=entry:field.configure(show='' if show.get() else '•')).pack(anchor='w',pady=(4,0))
         options=ttk.Frame(connection)
         options.grid(row=2,column=0,columnspan=2,sticky='ew')
+        library_rows=[]
+        if not pid:
+            from .proxy_library import ProxyLibrary
+            library=ProxyLibrary(self.store)
+            library_rows=library.rows()
+            if library_rows:
+                ttk.Label(options,text=tr('Источник прокси')).pack(anchor='w')
+                source=ttk.Combobox(options,state='readonly',values=[tr('Ввести адрес вручную'),
+                      *(f"{r['id']} · {proxy_uri(r['endpoint'])}" for r in library_rows)])
+                source.current(0);source.pack(fill='x')
+                source.bind('<<ComboboxSelected>>',lambda _:entry.state(['disabled' if source.current()>0 else '!disabled']))
         if not pid:
             native_environment = tk.BooleanVar(master=window, value=False)
             ttk.Checkbutton(options, text=tr('Штатная среда Chromium'), variable=native_environment).pack(anchor='w')
         ttk.Label(options,text=tr('Пустой адрес включает прямое соединение. Для адреса без протокола используется HTTP.'),style='Muted.TLabel',wraplength=420).pack(anchor='w',pady=6)
         ttk.Button(options,text=tr('Логин и пароль прокси…'),state='normal' if pid else 'disabled',
                    command=lambda:self.guard(lambda:self.assign_proxy(pid))).pack(anchor='w',pady=4)
+        sites=ttk.Frame(book,padding=16);book.add(sites,text=tr('DNS и сайты'))
+        ttk.Label(sites,text=tr('DNS-сервер профиля')).pack(anchor='w')
+        dns=tk.StringVar(window,cfg.get('dns_server',''))
+        ttk.Combobox(sites,textvariable=dns,values=('', 'https://dns.google/dns-query','https://cloudflare-dns.com/dns-query')).pack(fill='x',pady=(3,4))
+        ttk.Label(sites,text=tr('Пустое поле использует настройку DNS менеджера. Доступны DNS через HTTPS, TLS и TCP по маршруту профиля.'),
+                  style='Muted.TLabel',wraplength=400).pack(anchor='w',pady=(0,10))
+        ttk.Label(sites,text=tr('Дополнительно блокировать домены профиля')).pack(anchor='w')
+        blocked=tk.Text(sites,height=4,width=35,relief='solid',borderwidth=1)
+        blocked.pack(fill='both',expand=True,pady=4);blocked.insert('1.0','\n'.join(cfg.get('blocked_domains',())))
         def save():
             from .proxy_check import parse_proxy
             c=dict(cfg)
             for k in ('name','description','folder','label'): c[k]=fields[k].get()
             c['tags']=[t.strip() for t in fields['tags'].get().split(',') if t.strip()]
+            c['dns_server']=dns.get().strip()
+            c['blocked_domains']=[v.strip() for v in blocked.get('1.0','end').splitlines() if v.strip()]
+            for key in ('dns_server','blocked_domains'):
+                if key not in cfg and not c[key]:c.pop(key)
             c['start_pages']=fields['start_pages'].get().split();raw=fields['proxy'].get().strip()
-            if raw:
+            if library_rows and source.current()>0:
+                proxy=library.credentials(library_rows[source.current()-1]['id'])
+                c['proxy']=proxy.public()
+                raw=proxy_uri(c['proxy'])
+            elif raw:
                 proxy=parse_proxy(raw)
                 if pid and proxy.username:raise ValueError(tr('Для изменения пароля используйте «Логин и пароль прокси…».'))
                 if not (c['proxy'] and c['proxy']['auth']=='managed' and proxy_uri(c['proxy'])==proxy_uri(proxy.public())):
@@ -449,7 +484,9 @@ class App:
                 'experimental_profiles':sum(bool(json.loads(p['config'])['environment']) for p in self.store.list()),
                 'fingerprint_coverage':'page/iframe only; worker and service-worker consistency not verified',
                 'proxy_auth':'HTTP, HTTPS, SOCKS4 user ID and SOCKS5; credentials stored with Windows DPAPI','sync':'configuration preview only',
-                'traffic_capture':'not verified','diagnostic_page':self.diagnostic_url}
+                'domain_history':{'enabled':self.manager.options.record_sites if hasattr(self,'manager') else False,
+                                  'scope':'profile TCP domain and byte counts via the manager relay'},
+                'diagnostic_page':self.diagnostic_url}
         text=json.dumps(report,ensure_ascii=False,indent=2)+'\n\nОткройте адрес тестовой страницы в окне нужного профиля. При обязательном прокси loopback тоже проходит через прокси; исключения автоматически не добавляются.'
         def export_report():
             path=filedialog.asksaveasfilename(defaultextension='.json',initialfile='exradrect-diagnostics.json')
@@ -474,6 +511,7 @@ class App:
             'Оформление. В «Настройках» доступны тема, цвет и плотность таблицы. Ctrl+N создаёт профиль, Ctrl+F открывает поиск, F5 обновляет список.')
 
     def quit(self):
+        if hasattr(self,'manager') and self.manager.request_quit():return
         controllers=getattr(self.life,'controllers',{})
         relays=getattr(self.life,'relays',{})
         if any(c.process.poll() is None for c in controllers.values()) or relays:

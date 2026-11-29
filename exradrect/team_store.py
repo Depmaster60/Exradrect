@@ -116,6 +116,8 @@ class TeamStore:
         config = validate(config)
         # Cloud MVP deliberately excludes proxy configuration and URL credentials/query data.
         from urllib.parse import urlsplit
+        if config.get('dns_server') or config.get('blocked_domains'):
+            raise TeamError(400,'remove_private_dns_before_upload')
         if config['proxy'] is not None or any(urlsplit(u).query or urlsplit(u).fragment
                                               for u in config['start_pages']):
             raise TeamError(400, 'remove_proxy_and_url_query_before_upload')

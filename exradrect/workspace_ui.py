@@ -9,7 +9,7 @@ from .service import Profiles
 from .templates import Templates
 from .model import proxy_uri
 
-from .appearance import Appearance, DARK, LIGHT, apply_theme, palette
+from .appearance import Appearance, apply_theme, palette
 from .brand import load_icons
 from .table_controls import managed_table
 from .profile_table_ui import ProfileRowControls, column_at
@@ -48,7 +48,8 @@ class WorkspaceShell:
         self.appearance_path = store.root/'appearance.json'
         self.appearance = Appearance.load(self.appearance_path)
         from .localization import translator
-        self.tr = translator(self.appearance.language)
+        from .windows_settings import ui_language
+        self.tr = translator(ui_language(self.appearance.language))
         root.extrad_translate=self.tr
         self.states = {code:self.tr(label) for code,label in STATES.items()}
         self.state.set(self.tr('Все состояния'))
@@ -80,6 +81,17 @@ class WorkspaceShell:
         self._sync_summary()
         from .notifications import Notice
         self.notice = Notice(self.main,self.message)
+        from .manager_settings import ManagerSettings
+        from .manager_runtime import ManagerRuntime
+        settings_error=False
+        try:
+            options=ManagerSettings.load(self.appearance_path)
+        except (OSError,ValueError,TypeError) as error:
+            settings_error=True
+            options=ManagerSettings(route='require')
+            self.message.set(self.tr('Проверьте файл настроек менеджера.')+' '+str(error))
+        self.manager=ManagerRuntime(self,options,settings_error=settings_error)
+        self.notice.runtime=self.manager
         for variable in (self.query,self.folder,self.state):
             variable.trace_add('write',lambda *_:self.refresh())
         root.bind('<Control-n>',lambda _:self.create_button.invoke())
@@ -276,120 +288,8 @@ class WorkspaceShell:
             self.summary.pack_forget()
 
     def preferences_window(self):
-        existing = getattr(self,'preferences',None)
-        if existing and existing.winfo_exists():
-            existing.lift()
-            existing.focus_set()
-            return existing
-        w = self.preferences = tk.Toplevel(self.root)
-        w.title(self.tr('Настройки Extrad'))
-        w.transient(self.root)
-        w.resizable(False,False)
-        body = ttk.Frame(w,padding=(25,18))
-        body.pack(fill='both',expand=True)
-        dialog_heading(body,self.tr('Настройки'),'settings')
-        center_dialog(w,self.root)
-        search_text = tk.StringVar(w)
-        search = SearchBox(body,search_text,self.tr('Найти настройку…'),width=35)
-        search.pack(fill='x',pady=(0,10))
-        tabs = ttk.Notebook(body)
-        tabs.pack(fill='both',expand=True)
-        look = ttk.Frame(tabs,padding=16)
-        browser = ttk.Frame(tabs,padding=16)
-        tabs.add(look,text=self.tr('Оформление'))
-        tabs.add(browser,text='Chromium')
-        theme = tk.StringVar(w,self.appearance.theme)
-        accent = tk.StringVar(w,self.appearance.accent)
-        compact = tk.BooleanVar(w,self.appearance.compact)
-        summary = tk.BooleanVar(w,self.appearance.summary)
-        language = tk.StringVar(w,self.appearance.language)
-
-        swatches, sections = [], []
-        def settings_section(parent, label, keywords):
-            section = ttk.Frame(parent)
-            section.pack(fill='x')
-            ttk.Label(section,text=self.tr(label),font=('Segoe UI Semibold',10)).pack(anchor='w',pady=(8,4))
-            sections.append((parent,section,' '.join(self.tr(term) for term in [label,*keywords]).casefold()))
-            return section
-
-        def choices(label, variable, items):
-            row = settings_section(look,label,[name for _,name in items])
-            options_row = ttk.Frame(row)
-            options_row.pack(anchor='w')
-            for value, name in items:
-                options = {}
-                if variable is theme:
-                    sample = DARK if value=='dark' else LIGHT
-                    image = tk.PhotoImage(master=w,width=76,height=36)
-                    image.put(sample.line,to=(0,0,76,36))
-                    image.put(sample.surface,to=(1,1,75,35))
-                    image.put(sample.nav,to=(1,1,12,35))
-                    image.put(sample.selected,to=(3,13,10,21))
-                    image.put(sample.accent,to=(57,5,70,10))
-                    for y in (16,23):
-                        image.put(sample.inset,to=(32,y,70,y+4))
-                    swatches.append(image)
-                    options = {'image':image,'compound':'top'}
-                ttk.Radiobutton(options_row,text=self.tr(name),variable=variable,value=value,**options).pack(side='left',padx=(0,18))
-
-        choices('Тема интерфейса',theme,[('light','Светлая'),('dark','Тёмная')])
-        w.theme_previews = swatches
-        choices('Акцент',accent,[('mono','Графит'),('iris','Ирис'),('ocean','Океан'),('berry','Ягода')])
-        choices('Язык интерфейса (после перезапуска)',language,[('ru','Русский'),('en','English')])
-        workspace = settings_section(look,'Рабочая область',['Компактные строки таблиц','Сводка под таблицей профилей'])
-        ttk.Checkbutton(workspace,text=self.tr('Компактные строки таблиц'),variable=compact).pack(anchor='w')
-        ttk.Checkbutton(workspace,text=self.tr('Сводка под таблицей профилей'),variable=summary).pack(anchor='w')
-        engine = settings_section(browser,'Ядро Chromium',['Выбрать файл ядра…'])
-        core = ttk.Label(engine,text=self.life.browser or self.tr('Ядро не выбрано'),wraplength=420,foreground=self.colors.muted)
-        core.pack(anchor='w',pady=(3,6))
-
-        def select_core():
-            self.settings()
-            core.configure(text=self.life.browser or self.tr('Ядро не выбрано'))
-        ttk.Button(engine,text=self.tr('Выбрать файл ядра…'),command=lambda:self.guard(select_core)).pack(anchor='w')
-        empty = ttk.Label(body,text=self.tr('Нет совпадений'),anchor='center',style='Muted.TLabel')
-        def filter_settings(*_):
-            term = search_text.get().strip().casefold()
-            visible = set()
-            for page,section,keywords in sections:
-                section.pack_forget()
-                if term in keywords or term in str(tabs.tab(page,'text')).casefold():
-                    section.pack(fill='x')
-                    visible.add(str(page))
-            for page in (look,browser):
-                tabs.tab(page,state='normal' if str(page) in visible else 'disabled')
-            if visible:
-                empty.place_forget()
-                if tabs.select() not in visible:
-                    tabs.select(next(page for page in tabs.tabs() if page in visible))
-            else:
-                empty.place(in_=tabs,relx=.5,rely=.5,anchor='center')
-        search_text.trace_add('write',filter_settings)
-        def focus_settings(event):
-            if event.keycode==0x46 or event.keysym.lower()=='f':
-                search.entry.focus_set()
-                return 'break'
-        w.bind('<Control-KeyPress>',focus_settings)
-        def save():
-            choice = Appearance(theme.get(),compact.get(),summary.get(),accent.get(),language.get())
-            choice.save(self.appearance_path)
-            self.appearance = choice
-            apply_theme(self.root,choice)
-            self._sync_summary()
-            self._nav_active('trash' if self.page=='profiles' and self.trash_mode else self.page)
-            self.group_tabs.draw()
-            self.row_controls.schedule()
-            self.message.set(self.tr('Оформление сохранено.'))
-            w.destroy()
-        buttons = ttk.Frame(body)
-        buttons.pack(fill='x',pady=(20,0))
-        ttk.Button(buttons,text=self.tr('Сохранить'),style='Accent.TButton',command=lambda:self.guard(save)).pack(side='right')
-        ttk.Button(buttons,text=self.tr('Отмена'),command=w.destroy).pack(side='right',padx=8)
-        w.bind('<Escape>',lambda _:w.destroy())
-        w.update_idletasks()
-        w.minsize(w.winfo_reqwidth(),w.winfo_reqheight())
-        w.after_idle(search.entry.focus_set)
-        return w
+        from .preferences_ui import open_preferences
+        return open_preferences(self)
 
     def _table(self, parent, columns):
         return managed_table(parent, columns, self.tr, self.sort, fixed=('check', 'action', 'menu'))
@@ -417,7 +317,7 @@ class WorkspaceShell:
             pid = p['id']
             action = None
             if not self.trash_mode:
-                if pid in getattr(self, '_geo_launches', {}):
+                if pid in getattr(self, '_geo_launches', {}) or pid in self.manager.waiting:
                     action = 'cancel'
                 elif p['state'] == 'running':
                     action = 'stop'
@@ -591,7 +491,7 @@ class WorkspaceShell:
         self.table.heading('check',text='☑' if selected and len(selected)==len(self.table.get_children()) else '☐')
         if hasattr(self,'delete_button'):
             states = {self.table.set(pid,'state') for pid in selected}
-            waiting = selected.intersection(getattr(self,'_geo_launches',{}))
+            waiting = selected.intersection(set(getattr(self,'_geo_launches',{})) | set(self.manager.waiting))
             idle = bool(selected) and states == {self.states['stopped']} and not waiting
             can_close = bool(selected) and all(
                 pid in waiting or self.table.set(pid,'state') == self.states['running'] for pid in selected)
@@ -695,7 +595,9 @@ class WorkspaceShell:
             return
         def act():
             pending = getattr(self,'_geo_launches',{})
-            if pid in pending:
+            if self.manager.cancel(pid):
+                self.message.set(self.tr('Ожидание запуска отменено.'))
+            elif pid in pending:
                 pending.pop(pid)
                 self.message.set('Ожидание запуска отменено.')
             elif self.store.get(pid)['state']=='running':
@@ -836,6 +738,10 @@ class WorkspaceShell:
         self.refresh()
 
     def _nav_active(self, key):
+        if getattr(self,'_active_nav',None)!=key and hasattr(self,'_active_nav'):
+            from .ui_sound import play
+            play(self.manager.options,'interface')
+        self._active_nav=key
         for name,button in self.nav.items():
             button.configure(style='CurrentRail.TButton' if name==key else 'Rail.TButton')
             self.nav_marks[name].configure(bg=self.colors.accent if name==key else self.colors.nav)

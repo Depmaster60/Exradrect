@@ -15,7 +15,7 @@ class StableRuntimeTests(unittest.TestCase):
         self.assertFalse(needs_timezone_lookup(cfg))
         env=effective_environment(cfg)
         self.assertNotIn('timezone',env);self.assertNotIn('languages',env)
-        app=SimpleNamespace(store=Mock(),life=Mock(),root=Mock(),check_fingerprint=Mock())
+        app=SimpleNamespace(store=Mock(),life=Mock(),root=Mock(),check_fingerprint=Mock(),manager=Mock())
         app.store.get.return_value={'config':json.dumps(cfg)}
         with patch('exradrect.proxy_geo.resolve_connection_geo') as network:
             App.launch_profile(app,'fixture')

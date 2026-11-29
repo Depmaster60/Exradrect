@@ -15,11 +15,19 @@ class Notice(ttk.Label):
     def show(self,*_):
         self.hide()
         value=self.message.get()
-        if value:
+        runtime=getattr(self,'runtime',None)
+        options=runtime.options if runtime else None
+        if value and options:
+            from .ui_sound import play
+            play(options,'feedback')
+            if options.desktop_notices and self._root().state()=='iconic':
+                from .windows_settings import desktop_notice
+                desktop_notice(self._root(),value)
+        if value and (options is None or options.notices):
             colors=palette(self)
             self.configure(text=value,background=colors.selected,foreground=colors.ink)
             self.lift()
-            self.slide(0)
+            self.slide(0 if options is None or options.motion else 4)
 
     def slide(self,step):
         self.place(relx=1,x=-18,y=56+2*step,anchor='ne')
