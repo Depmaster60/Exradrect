@@ -151,6 +151,19 @@ def run(root, store):
             cfg["proxy"]["host"] == "::1"
             and load_proxy(store, created["id"], cfg["proxy"]).username == "user"
         )
+        incoming = "https://example.invalid/private/path?token=sensitive-fixture"
+        app.manager.pick_link(incoming)
+        picker = app.manager.links_dialog
+        pick = next(w for w in descendants(picker) if isinstance(w,ttk.Combobox))
+        accept = button(picker,"Open")
+        assert pick.current() == -1 and accept.instate(["disabled"])
+        for w in descendants(picker):
+            if isinstance(w,ttk.Label):assert "sensitive-fixture" not in w.cget("text")
+        pick.current(1)
+        pick.event_generate("<<ComboboxSelected>>")
+        with patch.object(app.manager,"open_link") as handoff:
+            accept.invoke()
+            assert handoff.call_args.args == (app.store.list()[1]["id"],incoming)
         assert not errors, errors
 
 

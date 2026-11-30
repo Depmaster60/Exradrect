@@ -23,16 +23,23 @@ def filesystem_path(path):
 class InstanceLock:
     def __init__(self, path):
         import msvcrt
+        import errno
         self.file = open(path, 'a+b')
-        self.file.seek(0)
-        if not self.file.read(1):
-            self.file.write(b'0'); self.file.flush()
-        self.file.seek(0)
         try:
-            msvcrt.locking(self.file.fileno(), msvcrt.LK_NBLCK, 1)
-        except OSError:
+            self.file.seek(0)
+            # Windows can lock beyond EOF. A competing process must never read a locked byte.
+            try:
+                msvcrt.locking(self.file.fileno(), msvcrt.LK_NBLCK, 1)
+            except OSError as error:
+                if error.errno in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                    raise RuntimeError('Это хранилище уже открыто другим менеджером.') from None
+                raise
+            if os.fstat(self.file.fileno()).st_size == 0:
+                self.file.write(b'0')
+                self.file.flush()
+        except BaseException:
             self.file.close()
-            raise RuntimeError('Это хранилище уже открыто другим менеджером.')
+            raise
 
     def close(self):
         self.file.close()
@@ -51,17 +58,48 @@ def inventory():
     return rows if isinstance(rows, list) else [rows]
 
 
+def process_data_dir(command):
+    """Read the actual Chromium switch using Windows quoting rules."""
+    if not command or '--user-data-dir' not in command:
+        return None
+    count = ctypes.c_int()
+    parse = ctypes.windll.shell32.CommandLineToArgvW
+    parse.argtypes = [ctypes.c_wchar_p, ctypes.POINTER(ctypes.c_int)]
+    parse.restype = ctypes.POINTER(ctypes.c_wchar_p)
+    argv = parse(command, ctypes.byref(count))
+    if not argv:
+        raise ctypes.WinError()
+    try:
+        args = argv[1:count.value]
+    finally:
+        free = ctypes.windll.kernel32.LocalFree
+        free.argtypes = [ctypes.c_void_p]
+        free.restype = ctypes.c_void_p
+        free(argv)
+    directory = None
+    for index, arg in enumerate(args):
+        if arg == '--':
+            break
+        if arg.startswith('--user-data-dir='):
+            directory = arg[len('--user-data-dir='):]
+        elif arg == '--user-data-dir' and index+1 < len(args):
+            directory = args[index+1]
+    return os.path.normcase(os.path.normpath(directory)) if directory else None
+
+
 def matching_processes(rows, directory, tracked=None):
-    target = str(Path(directory).resolve()).lower()
-    found = {r['ProcessId'] for r in rows
-             if target in (r.get('CommandLine') or '').lower()}
-    for old in tracked or []:
-        for row in rows:
-            if (row['ProcessId'] == old['ProcessId'] and
-                    row['CreationDate'] == old['CreationDate']):
-                found.add(row['ProcessId'])
+    target = os.path.normcase(os.path.normpath(str(Path(directory).resolve())))
+    identities = {(r['ProcessId'], r['CreationDate']) for r in tracked or []}
+    found, foreign = set(), set()
+    for row in rows:
+        pid = row['ProcessId']
+        data_dir = process_data_dir(row.get('CommandLine'))
+        if data_dir is not None and data_dir != target:
+            foreign.add(pid)
+        elif data_dir == target or (pid, row['CreationDate']) in identities:
+            found.add(pid)
     while True:
-        children = {r['ProcessId'] for r in rows if r['ParentProcessId'] in found}
+        children = {r['ProcessId'] for r in rows if r['ParentProcessId'] in found} - foreign
         if children <= found:
             break
         found |= children

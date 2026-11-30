@@ -6,7 +6,7 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import Request, build_opener, ProxyHandler, HTTPRedirectHandler
-from .team_store import TeamError
+from .team_store import TeamError, TeamStore
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -34,6 +34,10 @@ class TeamClient:
         from .team_server import ACTIONS
         if action not in ACTIONS:
             raise ValueError('Unknown action')
+        if action in ('create', 'publish'):
+            # Reject private route and URL settings before constructing an HTTP request.
+            body, _ = TeamStore.canonical(data.get('config'))
+            data['config'] = json.loads(body)
         req = Request(self.endpoint+'/v1/'+action, json.dumps(data).encode(),
                       {'Authorization': 'Bearer '+self.token, 'Content-Type': 'application/json'}, method='POST')
         try:
@@ -41,7 +45,12 @@ class TeamClient:
                 payload = response.read(2*1024*1024+1)
                 if len(payload) > 2*1024*1024:
                     raise ValueError('Response too large')
-                return json.loads(payload)['result']
+                result = json.loads(payload)['result']
+                if action in ('get', 'revision'):
+                    if result.get('id') != data.get('id'):
+                        raise ValueError('Ответ командного сервера относится к другому профилю.')
+                    TeamStore.canonical(result.get('config'))
+                return result
         except HTTPError as exc:
             payload = json.loads(exc.read(256*1024))
             raise TeamError(exc.code, payload.get('error', 'server_error'),

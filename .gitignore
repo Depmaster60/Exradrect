@@ -27,3 +27,17 @@ __pycache__/
 /chrome-win/
 /native-core.json
 /tools/native-patches/vfs-overlay.json
+
+# Local exports, profile activity, team access and desktop handoff
+*.key
+*.extradcfg
+*.exradrect
+*.urlreq
+exradrect-config.json
+exradrect-diagnostics.json
+/link-inbox/
+/observations/
+/events.jsonl*
+/resume-profiles.json
+/local-team/
+/appearance.before-repair-*.json

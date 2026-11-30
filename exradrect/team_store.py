@@ -18,6 +18,8 @@ class TeamError(Exception):
 class TeamStore:
     def __init__(self, path, clock=time.time):
         self.clock = clock
+        from .store import private_database
+        private_database(path)
         self.db = sqlite3.connect(path, isolation_level=None, timeout=10)
         self.db.row_factory = sqlite3.Row
         self.db.execute('PRAGMA journal_mode=WAL')

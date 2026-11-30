@@ -10,7 +10,8 @@ import ssl
 import urllib.request
 
 from . import __version__
-from .store import safe_tree
+from .store import private_file, safe_tree
+from .profile_events import allowed_event
 
 RELEASES = "https://github.com/Depmaster60/Exradrect/releases"
 UPDATE_HOST = "api.github.com"
@@ -61,6 +62,7 @@ def event_text(store):
     lines = []
     for suffix in (".3", ".2", ".1", ""):
         path = store.root / ("events.jsonl" + suffix)
+        private_file(path)
         if not path.is_file():
             continue
         with path.open(encoding="utf-8", errors="replace") as stream:
@@ -69,7 +71,7 @@ def event_text(store):
                     record = json.loads(line)
                     event = record["event"]
                     pid = record["profile"]
-                    if not re.fullmatch("[a-z_]{1,64}", event) or not re.fullmatch("[0-9a-f-]{36}", pid):
+                    if not allowed_event(event, pid):
                         continue
                     stamp = datetime.fromtimestamp(record["time"]).strftime("%Y-%m-%d %H:%M:%S")
                     lines.append(f"{stamp}  {event}  {pid}")

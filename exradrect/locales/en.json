@@ -574,5 +574,9 @@
   "Проверьте файл настроек менеджера.": "Check the manager settings file.",
   "Extrad открывает": "Extrad opens",
   "Выбранный в Windows браузер обрабатывает ссылки.": "Links currently open in your selected Windows browser.",
-  "Проверьте и сохраните настройки менеджера перед запуском профиля.": "Review and save the manager settings before starting a profile."
+  "Проверьте и сохраните настройки менеджера перед запуском профиля.": "Review and save the manager settings before starting a profile.",
+  "Откройте Extrad для просмотра сообщения.": "Open Extrad to view the message.",
+  "Некорректная зона IPv6-адреса прокси.": "Invalid scope for an IPv6 proxy address.",
+  "Для этого прокси требуется работающий локальный адаптер.": "This proxy requires a running local adapter.",
+  "Записи удалены. Закройте программы, читающие базу, и повторите очистку журнала доменов.": "The records have been deleted. Close other readers of the database, then clear domain history again."
 }

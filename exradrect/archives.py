@@ -94,12 +94,10 @@ def backup(store, life, pid, target):
         decode_proxy(encrypted_proxy, config['proxy'])
         manifest['proxy_secret'] = base64.b64encode(encrypted_proxy).decode('ascii')
     directory = store.path(pid)
-    safe_tree(directory)
+    safe_tree(directory, private=True)
     files = [f for f in directory.rglob('*') if f.is_file()] if directory.exists() else []
     if sum(f.stat().st_size for f in files) > LIMIT - 1024 * 1024:
         raise ValueError('В 0.1 резервная копия ограничена 127 МиБ исходных данных.')
-    if shutil.disk_usage(store.root).free < LIMIT * 3:
-        raise ValueError('Для проверки копии требуется не менее 384 МиБ свободного места.')
     output = io.BytesIO(); hashes = {}
     with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED) as z:
         for f in files:
@@ -109,12 +107,12 @@ def backup(store, life, pid, target):
         z.writestr('manifest.json', json.dumps(manifest, ensure_ascii=False))
     data = output.getvalue()
     encrypted = MAGIC + protect(data)
-    with tempfile.TemporaryDirectory(dir=store.root/'staging') as tmp:
-        restored = Path(tmp)/'restored'
-        extract_verified(unprotect(encrypted[len(MAGIC):]), restored)
-        for name, digest in hashes.items():
-            if hashlib.sha256((restored/name.removeprefix('data/')).read_bytes()).hexdigest() != digest:
-                raise ValueError('Тестовое восстановление не прошло.')
+    # Read every member back through DPAPI and verify its hash without writing
+    # a second plaintext copy of cookies, tokens and storage into staging.
+    checked, checked_manifest = inspect_zip(unprotect(encrypted[len(MAGIC):]))
+    with checked:
+        if checked_manifest != manifest:
+            raise ValueError('Проверка содержимого резервной копии не прошла.')
     atomic_write(target, encrypted)
     store.event('backup_verified', pid)
 
@@ -139,7 +137,7 @@ def restore(store, life, source):
     secret = None
     encrypted_proxy = None
     if 'proxy_secret' in manifest:
-        from .proxy_vault import decode_proxy, secret_path
+        from .proxy_vault import decode_proxy, encrypt_proxy, secret_path
         endpoint = cfg.get('proxy') or {}
         if endpoint.get('auth') != 'managed':
             raise ValueError('Пароль в копии не относится к настроенному прокси.')
@@ -147,9 +145,12 @@ def restore(store, life, source):
             encrypted_proxy = base64.b64decode(manifest['proxy_secret'], validate=True)
         except (TypeError, ValueError) as error:
             raise ValueError('Повреждён пароль прокси в резервной копии.') from error
-        decode_proxy(encrypted_proxy, endpoint)
+        encrypted_proxy = encrypt_proxy(decode_proxy(encrypted_proxy, endpoint), pid)
         secret = secret_path(store, pid)
-    with tempfile.TemporaryDirectory(dir=store.root/'staging') as tmp:
+    staging_root = store.root/'staging'
+    if staging_root.resolve() != staging_root:
+        raise ValueError('Небезопасный каталог восстановления.')
+    with tempfile.TemporaryDirectory(dir=staging_root) as tmp:
         staging = Path(tmp)/'restored'
         extract_verified(plain, staging)
         destination = store.path(pid)

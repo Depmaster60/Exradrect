@@ -62,7 +62,7 @@ class CoreTests(unittest.TestCase):
     def test_running_guard_and_pid_reuse(self):
         rows=[{'ProcessId':3,'ParentProcessId':0,'CreationDate':'new','CommandLine':'other'}]
         self.assertEqual(matching_processes(rows,self.store.path(self.pid),[{'ProcessId':3,'CreationDate':'old'}]),[])
-        rows[0]['CommandLine']='--user-data-dir='+str(self.store.path(self.pid))
+        rows[0]['CommandLine']='chrome.exe "--user-data-dir='+str(self.store.path(self.pid))+'"'
         self.life.scan=lambda:rows
         with self.assertRaises(ValueError):self.life.start(self.pid)
         with self.assertRaises(ValueError):self.service.trash(self.pid)

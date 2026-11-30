@@ -5,6 +5,7 @@ import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import queue
+import re
 import secrets
 import threading
 import time
@@ -15,11 +16,19 @@ from .platform_win import protect, unprotect
 
 def api_token(root, *, rotate=False):
     path = root / "integration-token.dpapi"
+    if path.is_symlink() or path.is_junction():
+        raise ValueError("Повреждён локальный ключ API.")
     if not rotate and path.exists():
-        value = unprotect(path.read_bytes()).decode("ascii")
-        if len(value) != 43:
+        if not path.is_file() or path.stat().st_nlink != 1:
             raise ValueError("Повреждён локальный ключ API.")
-        return value
+        with path.open("rb") as stream:
+            ciphertext = stream.read(65537)
+        if not 0 < len(ciphertext) <= 65536:
+            raise ValueError("Повреждён локальный ключ API.")
+        value = unprotect(ciphertext)
+        if not re.fullmatch(rb"[A-Za-z0-9_-]{43}", value):
+            raise ValueError("Повреждён локальный ключ API.")
+        return value.decode("ascii")
     value = secrets.token_urlsafe(32)
     atomic_write(path, protect(value.encode("ascii")))
     return value
@@ -30,12 +39,22 @@ class Request:
     method: str
     path: str
     data: dict
+    authorization: object = field(repr=False)
     expires: float = field(default_factory=lambda: time.monotonic() + 10)
     event: threading.Event = field(default_factory=threading.Event)
     answer: tuple = (503, {"error": "manager_closed"})
 
 
 class LocalAPI:
+    @property
+    def token(self):
+        return self._credential[0]
+
+    @token.setter
+    def token(self, value):
+        # Capture the key and its generation together when authenticating a request.
+        self._credential = (value, object())
+
     def __init__(self, app, port):
         self.app = app
         self.requests = queue.Queue(maxsize=32)
@@ -73,8 +92,9 @@ class LocalAPI:
                 ):
                     return self.reply(403, {"error": "origin_denied"})
                 auth = self.headers.get_all("Authorization", [])
+                token, generation = owner._credential
                 if len(auth) != 1 or not hmac.compare_digest(
-                    auth[0].encode(), b"Bearer " + owner.token.encode()
+                    auth[0].encode(), b"Bearer " + token.encode()
                 ):
                     return self.reply(401, {"error": "invalid_token"})
                 if self.path not in ("/v1/status", "/v1/profiles", "/v1/groups"):
@@ -95,7 +115,7 @@ class LocalAPI:
                         body = json.loads(self.rfile.read(length))
                     except (ValueError, UnicodeError):
                         return self.reply(400, {"error": "invalid_json"})
-                req = Request(self.command, self.path, body)
+                req = Request(self.command, self.path, body, generation)
                 try:
                     owner.requests.put_nowait(req)
                 except queue.Full:
@@ -156,7 +176,12 @@ class LocalAPI:
             except queue.Empty:
                 break
             try:
-                req.answer = self.handle(req) if time.monotonic() < req.expires else (503, {"error": "busy"})
+                if req.authorization is not self._credential[1]:
+                    req.answer = (401, {"error": "invalid_token"})
+                elif time.monotonic() < req.expires:
+                    req.answer = self.handle(req)
+                else:
+                    req.answer = (503, {"error": "busy"})
             except (ValueError, TypeError):
                 req.answer = (400, {"error": "invalid_profile"})
             except Exception:

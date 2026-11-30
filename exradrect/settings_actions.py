@@ -183,8 +183,9 @@ def api_key(app, parent, rotate=False):
     token = api_token(app.store.root, rotate=rotate)
     if app.manager.api:
         app.manager.api.token = token
-    parent.clipboard_clear()
-    parent.clipboard_append(token)
+    from .clipboard_win import write_private_text
+    sequence = write_private_text(app.root.winfo_id(),token)
+    app.manager.expire_clipboard(sequence)
     app.message.set(tr("Ключ локального API скопирован."))
 
 

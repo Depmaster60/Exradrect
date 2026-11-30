@@ -34,6 +34,8 @@ class ManagerRuntime:
         self.last_update = ""
         self.update_queue = queue.SimpleQueue()
         self.update_timer = None
+        self.clipboard_timer = None
+        self.clipboard_sequence = None
         self.links_dialog = None
         self.states = {p["id"]: p["state"] for p in app.store.list()}
         self.resume_path = app.store.root / "resume-profiles.json"
@@ -293,7 +295,8 @@ class ManagerRuntime:
         center_dialog(window, root)
         panel = ttk.Frame(window, padding=18)
         panel.pack(fill="both", expand=True)
-        dialog_heading(panel, app.tr("Открыть ссылку"), "globe", url[:210])
+        from urllib.parse import urlsplit
+        dialog_heading(panel, app.tr("Открыть ссылку"), "globe", urlsplit(url).netloc[:210])
         rows = [r for r in app.store.list() if r["state"] in ("running", "stopped")]
         choice = ttk.Combobox(
             panel,
@@ -302,21 +305,24 @@ class ManagerRuntime:
             width=48,
         )
         choice.pack(fill="x")
-        if rows:
+        if len(rows) == 1:
             choice.current(0)
-        else:
+        elif not rows:
             ttk.Label(panel, text=app.tr("Сначала создайте профиль.")).pack()
 
         def open_link():
-            self.open_link(rows[choice.current()]["id"], url)
+            index = choice.current()
+            if index < 0:
+                return
+            self.open_link(rows[index]["id"], url)
             window.destroy()
 
-        ttk.Button(
-            panel,
-            text=app.tr("Открыть"),
-            state="normal" if rows else "disabled",
+        open_button = ttk.Button(
+            panel, text=app.tr("Открыть"), state="normal" if len(rows)==1 else "disabled",
             command=lambda: app.guard(open_link),
-        ).pack(anchor="e", pady=(10, 0))
+        )
+        open_button.pack(anchor="e", pady=(10, 0))
+        choice.bind("<<ComboboxSelected>>", lambda _: open_button.state(["!disabled"]))
         window.bind("<Escape>", lambda _: window.destroy())
 
     def open_link(self, pid, url=None, *, browser_page=None):
@@ -402,12 +408,29 @@ class ManagerRuntime:
 
         self.update_timer = self.app.root.after(100, done)
 
+    def expire_clipboard(self, sequence):
+        if self.clipboard_timer:
+            self.app.root.after_cancel(self.clipboard_timer)
+        self.clipboard_sequence = sequence
+        self.clipboard_timer = self.app.root.after(60000, self.clear_clipboard)
+
+    def clear_clipboard(self, closing=False):
+        from .clipboard_win import clear_private_text
+
+        self.clipboard_timer = None
+        if self.clipboard_sequence and not clear_private_text(self.clipboard_sequence):
+            if not closing:
+                self.clipboard_timer = self.app.root.after(1500, self.clear_clipboard)
+            return
+        self.clipboard_sequence = None
+
     def dispose(self, event):
         if event.widget is not self.app.root:
             return
-        for timer in (self.start_timer, self.update_timer, self.bulk_timer, self.resume_timer):
+        for timer in (self.start_timer, self.update_timer, self.bulk_timer, self.resume_timer, self.clipboard_timer):
             if timer:
                 self.app.root.after_cancel(timer)
+        self.clear_clipboard(closing=True)
         if self.api:
             self.api.close()
         if self.team:

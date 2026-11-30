@@ -15,21 +15,31 @@ def secret_path(store,pid):
     return path
 
 
-def encrypt_proxy(proxy):
-    return protect(json.dumps({'version':1,'scheme':proxy.scheme,'host':proxy.host,'port':proxy.port,
+def encrypt_proxy(proxy, pid=None):
+    owner = valid_id(pid) if pid is not None else 'backup'
+    return protect(json.dumps({'version':2,'owner':owner,'scheme':proxy.scheme,'host':proxy.host,'port':proxy.port,
         'username':proxy.username,'password':proxy.password},ensure_ascii=False).encode())
 
 
-def decode_proxy(ciphertext, endpoint):
+def _decode_proxy(ciphertext, endpoint, pid):
     try:
         if not ciphertext or len(ciphertext)>65536: raise ValueError()
         data=json.loads(unprotect(ciphertext))
-        if data.get('version')!=1 or any(data.get(k)!=endpoint[k] for k in ('scheme','host','port')): raise ValueError()
+        legacy = data.get('version') == 1
+        owner = valid_id(pid) if pid is not None else 'backup'
+        if not legacy and (data.get('version') != 2 or data.get('owner') != owner):
+            raise ValueError()
+        if any(data.get(k)!=endpoint[k] for k in ('scheme','host','port')): raise ValueError()
         username,password=data['username'],data['password']
         if not isinstance(username,str) or not isinstance(password,str) or not username or (not password and endpoint['scheme']!='socks4'): raise ValueError()
-        return ProxyInput(endpoint['scheme'],endpoint['host'],endpoint['port'],username,password)
+        return ProxyInput(endpoint['scheme'],endpoint['host'],endpoint['port'],username,password), legacy
     except (OSError,ValueError,KeyError,RuntimeError,TypeError,AttributeError):
         raise ValueError('Пароль прокси отсутствует, недоступен или относится к другому адресу. Назначьте прокси заново.') from None
+
+
+def decode_proxy(ciphertext, endpoint):
+    """Decode the transfer copy inside an authenticated backup."""
+    return _decode_proxy(ciphertext, endpoint, None)[0]
 
 
 def load_proxy(store,pid,endpoint):
@@ -39,7 +49,10 @@ def load_proxy(store,pid,endpoint):
             ciphertext=stream.read(65537)
     except OSError:
         ciphertext=b''
-    return decode_proxy(ciphertext, endpoint)
+    proxy, legacy = _decode_proxy(ciphertext, endpoint, pid)
+    if legacy:
+        atomic_write(path, encrypt_proxy(proxy, pid))
+    return proxy
 
 
 def assign_proxy(service,pid,proxy,use_auth=False,*,ip_settings=False,webrtc_mode=None):
@@ -64,7 +77,7 @@ def assign_proxy(service,pid,proxy,use_auth=False,*,ip_settings=False,webrtc_mod
     if authenticated:
         endpoint['auth']='managed'
         if proxy.username:
-            encrypted=encrypt_proxy(proxy)  # Encrypt before changing metadata or creating a file.
+            encrypted=encrypt_proxy(proxy, pid)  # Encrypt before changing metadata or creating a file.
             path=secret_path(service.store,pid)
             previous=path.read_bytes() if path.exists() else None
         else: load_proxy(service.store,pid,endpoint)

@@ -22,7 +22,7 @@ class Notice(ttk.Label):
             play(options,'feedback')
             if options.desktop_notices and self._root().state()=='iconic':
                 from .windows_settings import desktop_notice
-                desktop_notice(self._root(),value)
+                desktop_notice(self._root(),getattr(self._root(),'extrad_translate',str)('Откройте Extrad для просмотра сообщения.'))
         if value and (options is None or options.notices):
             colors=palette(self)
             self.configure(text=value,background=colors.selected,foreground=colors.ink)

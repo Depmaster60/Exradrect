@@ -5,6 +5,8 @@ import socket
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 from .appearance import palette
+from .profile_events import HISTORY_EVENTS
+from .store import private_file
 from . import __version__
 from .model import DEFAULT, proxy_uri
 from .archives import backup, restore, atomic_write
@@ -16,18 +18,6 @@ STATES = {'stopped':'Остановлен', 'starting':'Запускается',
           'error':'Ошибка', 'syncing':'Синхронизируется', 'purging':'Удаление не завершено'}
 
 
-HISTORY_EVENTS = {
-    'created': ('Профиль создан', 'Профиль'),
-    'configuration_updated': ('Настройки изменены', 'Настройки'),
-    'configuration_restored': ('Предыдущие настройки восстановлены', 'Настройки'),
-    'launch_requested': ('Запрошен запуск', 'Запуски'),
-    'close_requested': ('Запрошено закрытие', 'Запуски'),
-    'backup_verified': ('Копия проверена', 'Копии'),
-    'backup_restored': ('Копия восстановлена', 'Копии'),
-    'trashed': ('Перемещён в корзину', 'Профиль'),
-    'untrashed': ('Восстановлен из корзины', 'Профиль'),
-    'recovery_acknowledged': ('Восстановление подтверждено', 'Профиль'),
-}
 
 
 def _read_profile_events(root, pid):
@@ -35,6 +25,7 @@ def _read_profile_events(root, pid):
     for suffix in ('.3', '.2', '.1', ''):
         path = root/('events.jsonl'+suffix)
         try:
+            private_file(path)
             with path.open(encoding='utf-8',errors='replace') as stream:
                 for line in stream:
                     try:

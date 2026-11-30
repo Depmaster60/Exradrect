@@ -2,6 +2,8 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
+from http.cookies import SimpleCookie
+import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import tempfile
@@ -18,17 +20,33 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args):pass
     def do_GET(self):
         hits.append(self.path)
-        query=parse_qs(urlsplit(self.path).query)
+        path=urlsplit(self.path)
+        if path.path=='/worker.js':
+            body=b"self.addEventListener('activate', event => event.waitUntil(self.clients.claim()))"
+            self.send_response(200);self.send_header('Content-Type','application/javascript')
+            self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body);return
+        if path.path=='/whoami':
+            cookies=SimpleCookie(self.headers.get('Cookie',''))
+            body=(cookies['session'].value if 'session' in cookies else '').encode()
+            self.send_response(200);self.send_header('Cache-Control','no-store')
+            self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body);return
+        query=parse_qs(path.query)
         marker=query.get('set',[''])[0]
+        if marker and not re.fullmatch(r'profile-[0-9]+',marker):self.send_error(400);return
         script='''async function run(){
         const marker=MARKER;
         const db=await new Promise((resolve,reject)=>{let r=indexedDB.open('test',1);r.onupgradeneeded=()=>r.result.createObjectStore('s');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
         if(marker){localStorage.setItem('m',marker);document.cookie='m='+marker+'; Max-Age=3600; Path=/';await new Promise(r=>{let t=db.transaction('s','readwrite');t.objectStore('s').put(marker,'m');t.oncomplete=r});let c=await caches.open('test');await c.put('/m',new Response(marker))}
         let idb=await new Promise(r=>{let q=db.transaction('s').objectStore('s').get('m');q.onsuccess=()=>r(q.result||null)});
         let c=await caches.open('test'),v=await c.match('/m');
-        document.body.textContent='RESULT:'+JSON.stringify({local:localStorage.getItem('m'),cookie:document.cookie,idb,cache:v?await v.text():null,node:typeof process,require:typeof require,userAgent:navigator.userAgent,product:navigator.product});db.close()};run();'''.replace('MARKER',json.dumps(marker))
+        if(marker){await navigator.serviceWorker.register('/worker.js?owner='+marker);await navigator.serviceWorker.ready}
+        const reg=await navigator.serviceWorker.getRegistration(),worker=reg?.active?.scriptURL;
+        const identity=await (await fetch('/whoami',{cache:'no-store'})).text();
+        document.body.textContent='RESULT:'+JSON.stringify({identity,worker:worker?new URL(worker).searchParams.get('owner'):null,local:localStorage.getItem('m'),cookie:document.cookie,idb,cache:v?await v.text():null,node:typeof process,require:typeof require,userAgent:navigator.userAgent,product:navigator.product});db.close()};run();'''.replace('MARKER',json.dumps(marker))
         body=('<html><body>pending<script>'+script+'</script></body></html>').encode()
-        self.send_response(200);self.send_header('Content-Type','text/html');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
+        self.send_response(200)
+        if marker:self.send_header('Set-Cookie','session='+marker+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=3600')
+        self.send_header('Content-Type','text/html');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
 
 
 def read_result(controller, url):
@@ -79,8 +97,10 @@ def verify_profiles(browser, folder, base, count):
         try:
             empty = read_result(controller, base)
             assert tuple(empty[key] for key in ('local', 'idb', 'cache', 'cookie')) == (None, None, None, ''), index
+            assert (empty['identity'],empty['worker'])==('',None), index
             saved = read_result(controller, base + '?set=' + marker)
             assert tuple(saved[key] for key in ('local', 'idb', 'cache', 'cookie')) == expected, index
+            assert (saved['identity'],saved['worker'])==(marker,marker), index
             assert saved['node'] == saved['require'] == 'undefined', index
         finally:
             stop_controller(controller, [])
@@ -88,6 +108,7 @@ def verify_profiles(browser, folder, base, count):
             controller = launch(marker)
             try:
                 reopened = read_result(controller, base)
+                assert (reopened['identity'],reopened['worker'])==(marker,marker), index
                 assert tuple(reopened[key] for key in ('local', 'idb', 'cache', 'cookie')) == expected, index
             finally:
                 stop_controller(controller, [])
@@ -100,7 +121,7 @@ def verify_profiles(browser, folder, base, count):
                 print(f'Browser baseline: {user_agent}; navigator.product={product}', flush=True)
             if completed == count or completed % 10 == 0:
                 print(f'PASS: {completed}/{count} isolated profiles', flush=True)
-    print(f'PASS: {min(10, count)} profiles retained cookies and storage after restart', flush=True)
+    print(f'PASS: {min(10, count)} profiles retained only their own cookies, HttpOnly sessions, service workers and storage after restart', flush=True)
 
     before = len(hits)
     proxy = {'scheme': 'http', 'host': '127.0.0.1', 'port': 1, 'auth': 'none'}

@@ -4,17 +4,61 @@ from logging.handlers import RotatingFileHandler
 import os
 from pathlib import Path
 import sqlite3
+import stat
 import time
 import uuid
 from .model import validate, valid_id
+from .profile_events import allowed_event
 
 
-def safe_tree(root):
+def _redirected(info):
+    return stat.S_ISLNK(info.st_mode) or bool(getattr(info, 'st_reparse_tag', 0) & 0x20000000)
+
+
+def private_file(path):
+    """Manager-owned metadata and sidecars must have a single regular file name."""
+    try:
+        info = Path(path).lstat()
+    except FileNotFoundError:
+        return
+    if _redirected(info) or not stat.S_ISREG(info.st_mode) or info.st_nlink > 1:
+        raise ValueError('Файл хранилища ссылается на другой объект.')
+
+
+def private_database(path):
+    for suffix in ('', '-wal', '-shm', '-journal'):
+        private_file(str(path) + suffix)
+
+
+def safe_tree(root, *, private=False):
+    """Validate before browser access, archive reads, or destructive traversal."""
     root = Path(root)
-    for base, dirs, files in os.walk(root, followlinks=False):
-        for p in [Path(base), *(Path(base)/n for n in dirs + files)]:
-            if p.is_symlink() or (hasattr(p, 'is_junction') and p.is_junction()):
-                raise ValueError('Ссылки и junction внутри данных не допускаются.')
+    try:
+        info = root.lstat()
+    except FileNotFoundError:
+        return
+    if _redirected(info) or not stat.S_ISDIR(info.st_mode):
+        raise ValueError('Небезопасный каталог профиля.')
+    stack = [root]
+    links = {}
+    while stack:
+        with os.scandir(stack.pop()) as entries:
+            for entry in entries:
+                info = entry.stat(follow_symlinks=False)
+                if _redirected(info):
+                    raise ValueError('Ссылки и junction внутри данных не допускаются.')
+                if stat.S_ISDIR(info.st_mode):
+                    stack.append(entry.path)
+                elif private:
+                    # On Windows DirEntry.stat() does not supply a file index or link count.
+                    info = os.stat(entry.path, follow_symlinks=False) if os.name == 'nt' else info
+                    if not stat.S_ISREG(info.st_mode) or _redirected(info):
+                        raise ValueError('Неожиданный объект в каталоге профиля.')
+                    if info.st_nlink > 1:
+                        key = (info.st_dev, info.st_ino)
+                        links[key] = links.get(key, info.st_nlink) - 1
+    if any(links.values()):
+        raise ValueError('Файл профиля имеет жёсткую ссылку за пределами его каталога.')
 
 
 class Store:
@@ -26,6 +70,9 @@ class Store:
             p.mkdir(exist_ok=True)
             if p.is_symlink() or p.is_junction():
                 raise ValueError('Каталог хранилища не должен быть ссылкой.')
+        private_database(self.root / 'metadata.sqlite')
+        for suffix in ('', '.1', '.2', '.3'):
+            private_file(self.root / ('events.jsonl' + suffix))
         self.db = sqlite3.connect(self.root / 'metadata.sqlite')
         self.db.row_factory = sqlite3.Row
         self.db.execute('PRAGMA journal_mode=WAL')
@@ -52,17 +99,18 @@ class Store:
         self.db.execute('CREATE TABLE IF NOT EXISTS workspace_folders(name TEXT PRIMARY KEY, icon TEXT, color TEXT)')
         self.log = logging.getLogger('exradrect.' + str(id(self)))
         self.log.setLevel(logging.INFO)
+        self.log.propagate = False
         handler = RotatingFileHandler(self.root/'events.jsonl', maxBytes=262144,
                                       backupCount=3, encoding='utf-8')
         self.log.addHandler(handler)
 
     def event(self, action, pid):
-        # Fixed vocabulary only; never pass exceptions, URLs, config or browser output.
-        self.log.info(json.dumps({'time': time.time(), 'event': action, 'profile': pid}))
+        if allowed_event(action, pid):
+            self.log.info(json.dumps({'time': time.time(), 'event': action, 'profile': pid}))
 
     def path(self, pid):
         p = self.root/'profiles'/valid_id(pid)
-        if p.resolve().parent != (self.root/'profiles').resolve() or p.is_symlink() or p.is_junction():
+        if p.resolve() != p or p.is_symlink() or p.is_junction():
             raise ValueError('Небезопасный каталог профиля.')
         return p
 

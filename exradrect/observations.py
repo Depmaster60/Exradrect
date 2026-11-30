@@ -54,8 +54,10 @@ def compare(environment,observed):
 
 
 def path_for(store,pid):
+    from .store import private_file
     valid_id(pid);folder=store.root/'observations';path=folder/(pid+'.json')
-    if folder.is_symlink() or folder.is_junction() or path.is_symlink() or path.is_junction():raise ValueError('Небезопасный файл проверки.')
+    if folder.resolve() != folder:raise ValueError('Небезопасный файл проверки.')
+    private_file(path)
     return path
 
 
@@ -95,7 +97,7 @@ def save_observation(store,pid,cfg,observed,effective_environment=None):
     """Persist on the store owner thread after checking the original config."""
     if digest(cfg)!=digest(json.loads(store.get(pid)['config'])):raise ValueError('Настройки изменились во время проверки. Повторите измерение.')
     expected=effective_environment if isinstance(effective_environment,dict) else cfg['environment']
-    report={'format':1,'config_digest':digest(cfg),'time':time.time(),'observed':observed,'checks':compare(expected,observed),
+    report={'format':1,'profile_id':pid,'config_digest':digest(cfg),'time':time.time(),'observed':observed,'checks':compare(expected,observed),
             'effective_environment':expected,
             'source':'fresh local diagnostic page',
             'scope':'single page; worker, network headers and leak protection not verified'}
@@ -115,6 +117,6 @@ def latest(store,pid,cfg):
     try:
         if path.stat().st_size>256*1024:return None
         report=json.loads(path.read_text(encoding='utf-8'))
-        if report.get('format')!=1 or report.get('config_digest')!=digest(cfg):return None
+        if report.get('format')!=1 or report.get('profile_id',pid)!=pid or report.get('config_digest')!=digest(cfg):return None
         return report
     except (ValueError,OSError):return None

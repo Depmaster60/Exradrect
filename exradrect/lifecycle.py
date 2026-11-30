@@ -2,7 +2,7 @@ import json
 import subprocess
 import time
 from pathlib import Path
-from .model import browser_arguments
+from .model import browser_arguments, proxy_requires_relay
 from .platform_win import inventory, matching_processes, close_windows
 
 
@@ -62,7 +62,10 @@ class Lifecycle:
             raise ValueError('Сначала восстановите профиль из корзины.')
         if not Path(self.browser).is_file():
             raise ValueError('Выберите установленный chrome.exe или msedge.exe в настройках.')
-        directory = self.store.path(pid); directory.mkdir(exist_ok=True)
+        from .store import safe_tree
+        directory = self.store.path(pid)
+        safe_tree(directory, private=True)
+        directory.mkdir(exist_ok=True)
         cfg=json.loads(p['config'])
         from .environment import prepare_languages, prepare_webrtc_policy
         relay=None; gateway=None; starting=False
@@ -98,7 +101,7 @@ class Lifecycle:
                 from .proxy_relay import AuthProxyRelay
                 relay=AuthProxyRelay(profile_proxy(self.store,pid,cfg['proxy']) if cfg['proxy'] else None,
                                      activity=monitor,profile=pid,blocked=cfg.get('blocked_domains',()),dns=dns)
-            elif cfg['proxy'] and (cfg['proxy']['auth']=='managed' or cfg['proxy']['scheme'] in ('https','socks4')):
+            elif cfg['proxy'] and proxy_requires_relay(cfg['proxy']):
                 from .proxy_relay import AuthProxyRelay
                 relay=AuthProxyRelay(profile_proxy(self.store,pid,cfg['proxy']))
             args=browser_arguments(directory,cfg,relay.endpoint if relay else None,gateway.port if gateway else None)

@@ -72,10 +72,17 @@ def validate(value):
         if not isinstance(host, str) or not host or len(host) > 253:
             raise ValueError('Некорректный адрес прокси.')
         try:
-            ipaddress.ip_address(host)
+            address = ipaddress.ip_address(host)
         except ValueError:
-            if not re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?', host):
+            if re.fullmatch(r'[0-9]+(?:\.[0-9]+){3}', host):
+                raise ValueError('Некорректный IPv4-адрес прокси.') from None
+            if not all(re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?', label)
+                       for label in host.split('.')):
                 raise ValueError('Адрес прокси должен быть IP или DNS-именем без URL/пароля.')
+        else:
+            zone = getattr(address, 'scope_id', None)
+            if zone and not re.fullmatch(r'[A-Za-z0-9_.-]{1,64}', zone):
+                raise ValueError('Некорректная зона IPv6-адреса прокси.')
     return cfg
 
 
@@ -106,10 +113,13 @@ def browser_arguments(directory, cfg, relay_proxy=None, webrtc_udp_port=None):
         if relay_proxy['host']!='127.0.0.1' or relay_proxy['scheme']!='socks5' or relay_proxy['auth']!='none':
             raise ValueError('Некорректный локальный адаптер прокси.')
         proxy=relay_proxy
-    elif proxy and (proxy['auth']=='managed' or proxy['scheme'] in ('https','socks4')):
-        raise ValueError('Для HTTPS-прокси или прокси с авторизацией требуется работающий локальный адаптер.')
+    elif proxy and proxy_requires_relay(proxy):
+        raise ValueError('Для этого прокси требуется работающий локальный адаптер.')
     if proxy:
         args += ['--proxy-server=' + proxy_uri(proxy), '--proxy-bypass-list=<-loopback>']
+        # URL proxying alone leaves independent Chromium hostname lookups enabled.
+        # Resolve only the next hop locally. Site names travel to the selected route.
+        args.append('--host-resolver-rules=MAP * ^NOTFOUND, EXCLUDE ' + proxy['host'])
     else:
         args += ['--no-proxy-server']
     env=cfg['environment']
@@ -130,3 +140,9 @@ def browser_arguments(directory, cfg, relay_proxy=None, webrtc_udp_port=None):
     if env.get('screen'):
         screen=env['screen']; args+=['--window-size='+str(min(screen['width'],1280))+','+str(min(screen['height'],800))]
     return args + cfg['start_pages']
+
+
+def proxy_requires_relay(proxy):
+    # Chromium proxy URIs do not support IPv6 zone IDs. The Windows socket
+    # adapter can connect to a scoped upstream without putting a zone in a URI.
+    return proxy['auth'] == 'managed' or proxy['scheme'] in ('https', 'socks4') or '%' in proxy['host']

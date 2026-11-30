@@ -1,10 +1,12 @@
 """Independent proxy catalogue. Credentials are encrypted with Windows DPAPI."""
 from dataclasses import dataclass, field
+from contextlib import nullcontext
 import json
 import re
 import time
 from itertools import islice
 from urllib.parse import urlsplit
+from uuid import uuid4
 from .platform_win import protect, unprotect
 from .proxy_check import parse_proxy, ProxyInput
 
@@ -83,15 +85,18 @@ class ProxyLibrary:
             id INTEGER PRIMARY KEY AUTOINCREMENT, endpoint TEXT NOT NULL,
             secret BLOB NOT NULL, tags TEXT NOT NULL, note TEXT NOT NULL,
             result TEXT NOT NULL DEFAULT '{}', revision INTEGER NOT NULL DEFAULT 1,
-            deleted INTEGER NOT NULL DEFAULT 0, created REAL NOT NULL)''')
+            deleted INTEGER NOT NULL DEFAULT 0, created REAL NOT NULL, binding TEXT)''')
+        if 'binding' not in {row[1] for row in self.db.execute('PRAGMA table_info(proxy_library)')}:
+            self.db.execute('ALTER TABLE proxy_library ADD COLUMN binding TEXT')
         self.db.commit()
 
     def rows(self):
         rows=[]
-        for r in self.db.execute('SELECT * FROM proxy_library WHERE deleted=0 ORDER BY id'):
+        for r in self.db.execute('SELECT id,endpoint,tags,note,result,revision,deleted,created '
+                                 'FROM proxy_library WHERE deleted=0 ORDER BY id'):
             row=dict(r)
             for key in ('endpoint','tags','result'):row[key]=json.loads(row[key])
-            row.pop('secret'); rows.append(row)
+            rows.append(row)
         return rows
 
     def credentials(self,uid):
@@ -102,7 +107,7 @@ class ProxyLibrary:
         return self._secret(uid).get('rotation', '')
 
     def _secret(self, uid):
-        row=self.db.execute('SELECT endpoint,secret FROM proxy_library WHERE id=? AND deleted=0',(int(uid),)).fetchone()
+        row=self.db.execute('SELECT endpoint,secret,binding FROM proxy_library WHERE id=? AND deleted=0',(int(uid),)).fetchone()
         if row is None:raise ValueError('Прокси уже удалён.')
         try:
             data=json.loads(unprotect(row['secret']))
@@ -110,8 +115,20 @@ class ProxyLibrary:
             if any(data[k]!=endpoint[k] for k in ('scheme','host','port')):raise ValueError()
             if not all(isinstance(data[k], str) for k in ('username', 'password')):
                 raise ValueError()
+            if row['binding'] is None and 'binding' not in data:
+                # Upgrade a legacy record after DPAPI and endpoint validation.
+                binding = str(uuid4())
+                secret = protect(json.dumps({**data, 'binding': binding}).encode())
+                with (nullcontext() if self.db.in_transaction else self.db):
+                    changed = self.db.execute('UPDATE proxy_library SET secret=?,binding=? WHERE id=? '
+                                              'AND binding IS NULL AND secret=?',
+                                              (secret,binding,int(uid),row['secret']))
+                    if changed.rowcount != 1:
+                        raise ValueError()
+            elif not row['binding'] or data.get('binding') != row['binding']:
+                raise ValueError()
             return data
-        except (ValueError,KeyError,RuntimeError):
+        except (ValueError,KeyError,RuntimeError,TypeError,AttributeError):
             raise ValueError('Не удалось расшифровать прокси для текущего пользователя Windows.') from None
 
     def _identities(self, candidates, excluded=None):
@@ -139,12 +156,13 @@ class ProxyLibrary:
                     skipped += 1
                     continue
                 known.add(key)
-                secret = protect(json.dumps(dict(scheme=proxy.scheme, host=proxy.host, port=proxy.port,
+                binding = str(uuid4())
+                secret = protect(json.dumps(dict(binding=binding, scheme=proxy.scheme, host=proxy.host, port=proxy.port,
                     username=proxy.username, password=proxy.password, rotation=rotation)).encode())
                 endpoint = proxy.public()
                 endpoint['auth'] = 'managed' if proxy.username else 'none'
-                pending.append((json.dumps(endpoint), secret, json.dumps(tags), note, time.time()))
-            self.db.executemany('INSERT INTO proxy_library(endpoint,secret,tags,note,created) VALUES(?,?,?,?,?)',pending)
+                pending.append((json.dumps(endpoint), secret, json.dumps(tags), note, time.time(),binding))
+            self.db.executemany('INSERT INTO proxy_library(endpoint,secret,tags,note,created,binding) VALUES(?,?,?,?,?,?)',pending)
         return len(pending),skipped
 
     def remove(self,ids):
@@ -165,7 +183,8 @@ class ProxyLibrary:
     def replace(self,uid,item,expected_revision=None):
         proxy,tags,note,rotation=item
         endpoint=proxy.public();endpoint['auth']='managed' if proxy.username else 'none'
-        secret=protect(json.dumps(dict(scheme=proxy.scheme,host=proxy.host,port=proxy.port,
+        binding=str(uuid4())
+        secret=protect(json.dumps(dict(binding=binding,scheme=proxy.scheme,host=proxy.host,port=proxy.port,
             username=proxy.username,password=proxy.password,rotation=rotation)).encode())
         with self.db:
             self.db.execute('BEGIN IMMEDIATE')
@@ -175,8 +194,8 @@ class ProxyLibrary:
             identity = proxy.identity()
             if identity in self._identities({identity[:3]}, excluded=uid):
                 raise ValueError('Такой прокси уже есть в библиотеке.')
-            self.db.execute("UPDATE proxy_library SET endpoint=?,secret=?,tags=?,note=?,result='{}',revision=revision+1 WHERE id=?",
-                (json.dumps(endpoint),secret,json.dumps(tags),note,int(uid)))
+            self.db.execute("UPDATE proxy_library SET endpoint=?,secret=?,tags=?,note=?,binding=?,result='{}',revision=revision+1 WHERE id=?",
+                (json.dumps(endpoint),secret,json.dumps(tags),note,binding,int(uid)))
 
     def checked(self,uid,revision,result):
         allowed=('ok','external_ip','elapsed_ms','error_code','stage','country','country_code','region','city','geo_status','proxy',

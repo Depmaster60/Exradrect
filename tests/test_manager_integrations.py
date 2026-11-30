@@ -6,6 +6,9 @@ import http.client
 import io
 import json
 import socket
+import subprocess
+import sys
+from pathlib import Path
 import tempfile
 import threading
 import time
@@ -135,6 +138,21 @@ class Integrations(unittest.TestCase):
             server.close()
         with self.assertRaises(OSError):
             socket.create_connection(("127.0.0.1", port), timeout=0.3)
+
+    def test_second_windows_process_delivers_link_to_existing_workspace(self):
+        from exradrect.link_requests import receive
+        from exradrect.platform_win import InstanceLock
+
+        root=self.store.root
+        lock=InstanceLock(root/"manager.lock")
+        self.addCleanup(lock.close)
+        entry=Path(__file__).resolve().parents[1]/"tools"/"windows_entry.py"
+        url="https://example.invalid/handoff?test=temporary"
+        child=subprocess.run([sys.executable,str(entry),"--data",str(root),"--open-url",url],
+                             cwd=root,capture_output=True,timeout=10)
+        self.assertEqual(child.returncode,0,child.stderr)
+        self.assertEqual(receive(root),url)
+        self.assertIsNone(receive(root))
 
     def test_source_and_version_for_manager_updates(self):
         with patch("urllib.request.build_opener") as opened:

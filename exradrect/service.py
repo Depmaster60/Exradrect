@@ -1,8 +1,8 @@
 import json
 import shutil
 import time
-from urllib.parse import urlsplit, urlunsplit
 from .archives import atomic_write
+from .config_transfer import configuration_copy
 from .store import safe_tree
 
 
@@ -61,7 +61,7 @@ class Profiles:
         self.store.event('configuration_restored', pid)
 
     def duplicate(self, pid):
-        cfg = json.loads(self.store.get(pid)['config'])
+        cfg = configuration_copy(json.loads(self.store.get(pid)['config']))
         cfg['name'] = (cfg['name'] + ' — копия')[:120]
         if cfg['proxy'] and cfg['proxy']['auth']=='managed':
             from .proxy_vault import load_proxy
@@ -75,7 +75,7 @@ class Profiles:
         cfg=validate({**cfg,'proxy':{**proxy.public(),'auth':'managed'}})
         pid=str(uuid4())
         path=secret_path(self.store,pid)
-        ciphertext=encrypt_proxy(proxy)
+        ciphertext=encrypt_proxy(proxy,pid)
         path.parent.mkdir(exist_ok=True)
         atomic_write(path,ciphertext)
         try:
@@ -186,8 +186,7 @@ class Profiles:
         configs = []
         for pid in ids:
             cfg = json.loads(self.store.get(pid)['config'])
-            cfg['start_pages'] = [urlunsplit((*urlsplit(u)[:3], '', '')) for u in cfg['start_pages']]
-            configs.append(cfg)
+            configs.append(configuration_copy(cfg,export=True))
         atomic_write(destination, json.dumps({'format': 1, 'profiles': configs},
                                             ensure_ascii=False, indent=2).encode())
 

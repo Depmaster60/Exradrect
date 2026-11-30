@@ -35,3 +35,65 @@ def read_text():
         finally: kernel.GlobalUnlock(handle)
         return text
     finally: user.CloseClipboard()
+
+
+def write_private_text(hwnd, value):
+    """Publish text only after Windows accepts its history and cloud exclusion marker."""
+    user = ctypes.WinDLL('user32', use_last_error=True)
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    user.RegisterClipboardFormatW.argtypes = [wintypes.LPCWSTR]
+    user.OpenClipboard.argtypes = [wintypes.HWND]
+    user.SetClipboardData.argtypes = [wintypes.UINT, wintypes.HANDLE]
+    user.SetClipboardData.restype = wintypes.HANDLE
+    user.GetClipboardSequenceNumber.restype = wintypes.DWORD
+    kernel.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
+    kernel.GlobalAlloc.restype = wintypes.HGLOBAL
+    kernel.GlobalLock.argtypes = [wintypes.HGLOBAL]
+    kernel.GlobalLock.restype = ctypes.c_void_p
+    kernel.GlobalUnlock.argtypes = kernel.GlobalFree.argtypes = [wintypes.HGLOBAL]
+    kernel.GlobalFree.restype = wintypes.HGLOBAL
+
+    def put(fmt, data):
+        memory = kernel.GlobalAlloc(2, len(data))
+        if not memory:
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            ptr = kernel.GlobalLock(memory)
+            if not ptr:
+                raise ctypes.WinError(ctypes.get_last_error())
+            try:
+                ctypes.memmove(ptr, data, len(data))
+            finally:
+                kernel.GlobalUnlock(memory)
+            if not user.SetClipboardData(fmt, memory):
+                raise ctypes.WinError(ctypes.get_last_error())
+            memory = None  # Windows owns the allocation.
+        finally:
+            if memory:
+                kernel.GlobalFree(memory)
+
+    marker = user.RegisterClipboardFormatW('ExcludeClipboardContentFromMonitorProcessing')
+    if not marker or not user.OpenClipboard(hwnd):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        if not user.EmptyClipboard():
+            raise ctypes.WinError(ctypes.get_last_error())
+        put(marker, bytes(4))
+        put(13, (value + chr(0)).encode('utf-16-le'))
+        return user.GetClipboardSequenceNumber()
+    finally:
+        user.CloseClipboard()
+
+
+def clear_private_text(sequence):
+    """Return False if locked. Leave a newer clipboard untouched."""
+    if not sequence:
+        return True
+    user = ctypes.WinDLL('user32', use_last_error=True)
+    user.GetClipboardSequenceNumber.restype = wintypes.DWORD
+    if not user.OpenClipboard(None):
+        return False
+    try:
+        return user.GetClipboardSequenceNumber() != sequence or bool(user.EmptyClipboard())
+    finally:
+        user.CloseClipboard()

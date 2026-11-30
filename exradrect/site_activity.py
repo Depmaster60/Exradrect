@@ -15,6 +15,8 @@ class SiteActivity:
         self.generation = 0
         self.dropped = 0
         self.set_options(options)
+        # Deleted domain text should not persist in freed table or index cells.
+        store.db.execute("PRAGMA secure_delete=ON")
         store.db.execute("""CREATE TABLE IF NOT EXISTS site_activity(
             profile TEXT NOT NULL,host TEXT NOT NULL,connections INTEGER,blocked INTEGER,
             sent INTEGER,received INTEGER,last REAL,PRIMARY KEY(profile,host))""")
@@ -91,3 +93,9 @@ class SiteActivity:
             self.pending.clear()
             self.generation += 1
             self.dropped = 0
+        # Old committed pages can still contain domain names in WAL mode.
+        busy, _, _ = self.store.db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+        if busy:
+            raise RuntimeError(
+                "Записи удалены. Закройте программы, читающие базу, и повторите очистку журнала доменов."
+            )

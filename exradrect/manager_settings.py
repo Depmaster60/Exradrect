@@ -11,9 +11,16 @@ from .archives import atomic_write
 def domain_name(value):
     name = value.strip().rstrip(".").lower()
     try:
-        return str(ipaddress.ip_address(name))
+        address = ipaddress.ip_address(name)
     except ValueError:
         pass
+    else:
+        scope = getattr(address, "scope_id", None)
+        if scope and not re.fullmatch(r"[a-z0-9_.-]{1,64}", scope):
+            raise ValueError("Укажите домен или IP без схемы, пути и порта.")
+        # The zone identifies a local interface. The routing layer retains
+        # the actual address; rules and history only need the IP itself.
+        return str(ipaddress.ip_address(address.packed))
     try:
         name = name.encode("idna").decode("ascii")
     except UnicodeError:

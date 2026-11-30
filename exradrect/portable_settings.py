@@ -5,10 +5,10 @@ from ctypes import wintypes as wt
 import hashlib
 import json
 import secrets
-from urllib.parse import urlsplit, urlunsplit
 import uuid
 
 from .model import validate
+from .config_transfer import configuration_copy
 
 MAGIC = b"EXTRAD-CONFIG\x01"
 LIMIT = 32 * 1024 * 1024
@@ -106,9 +106,7 @@ def unseal(path, password):
 
 
 def portable_config(raw):
-    cfg = validate(json.loads(raw))
-    cfg["start_pages"] = [urlunsplit((*urlsplit(url)[:3], "", "")) for url in cfg["start_pages"]]
-    return cfg
+    return configuration_copy(json.loads(raw), export=True)
 
 
 def snapshot(store):
