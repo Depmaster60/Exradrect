@@ -78,9 +78,11 @@ def write_private_text(hwnd, value):
     try:
         if not user.EmptyClipboard():
             raise ctypes.WinError(ctypes.get_last_error())
-        put(marker, bytes(4))
+        import secrets
+        ownership = secrets.token_bytes(16)
+        put(marker, ownership)
         put(13, (value + chr(0)).encode('utf-16-le'))
-        return user.GetClipboardSequenceNumber()
+        return ownership
     finally:
         user.CloseClipboard()
 
@@ -94,6 +96,25 @@ def clear_private_text(sequence):
     if not user.OpenClipboard(None):
         return False
     try:
-        return user.GetClipboardSequenceNumber() != sequence or bool(user.EmptyClipboard())
+        fmt = user.RegisterClipboardFormatW('ExcludeClipboardContentFromMonitorProcessing')
+        user.GetClipboardData.argtypes = [wintypes.UINT]
+        user.GetClipboardData.restype = wintypes.HANDLE
+        handle = user.GetClipboardData(fmt)
+        if not handle:
+            return True
+        kernel = ctypes.WinDLL('kernel32',use_last_error=True)
+        kernel.GlobalSize.argtypes = kernel.GlobalLock.argtypes = kernel.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+        kernel.GlobalSize.restype = ctypes.c_size_t
+        kernel.GlobalLock.restype = ctypes.c_void_p
+        if kernel.GlobalSize(handle) < len(sequence):
+            return True
+        pointer = kernel.GlobalLock(handle)
+        if not pointer:
+            return False
+        try:
+            ours = ctypes.string_at(pointer,len(sequence)) == sequence
+        finally:
+            kernel.GlobalUnlock(handle)
+        return not ours or bool(user.EmptyClipboard())
     finally:
         user.CloseClipboard()

@@ -84,6 +84,8 @@ def process_data_dir(command):
             directory = arg[len('--user-data-dir='):]
         elif arg == '--user-data-dir' and index+1 < len(args):
             directory = args[index+1]
+    if directory and '~' in directory and len(directory)>2 and directory[1]==':':
+        directory = os.path.realpath(directory)
     return os.path.normcase(os.path.normpath(directory)) if directory else None
 
 

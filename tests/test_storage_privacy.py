@@ -52,7 +52,7 @@ class StoragePrivacyTests(unittest.TestCase):
         plain = self.root / "share.json"
         self.profiles.export([original], plain)
         self.assertEqual(
-            json.loads(plain.read_text())["profiles"][0]["start_pages"],
+            json.loads(plain.read_text(encoding="utf-8"))["profiles"][0]["start_pages"],
             ["https://example.test/path", "https://example.test/", "https://example.test/"],
         )
 
